@@ -50,6 +50,7 @@ dialog{width:min(680px,calc(100% - 24px));max-height:90vh;border:0;border-radius
 .priceModes{display:flex;gap:10px;margin:12px 0}.priceModes button{min-height:44px;padding:10px 22px;border:2px solid #1769e0;border-radius:12px;background:#fff;color:#174f98;font-weight:900}.priceModes button[aria-pressed="true"]{background:#1769e0;color:#fff}
 body:not(.owner-ready) .panel,body:not(.owner-ready) .bottom{display:none!important}
 body.owner-ready #ownerGate{display:none}
+#imageDropZone{display:flex;flex-direction:column;align-items:center;width:100%;padding:10px;border:2px dashed #8baee0;border-radius:12px;background:#f1f6ff;color:#174f98;cursor:pointer;min-height:175px}#imageDropZone.dragover{background:#d9eaff;border-color:#1769e0}#productImagePreview{height:120px;width:100%;display:flex;align-items:center;justify-content:center}#imageDropHelp{font-size:14px;line-height:1.5;margin-top:6px}#editSaveStatus{color:#a12626;font-weight:700;margin-top:12px}#imageDropZone:focus-visible{outline:3px solid #1769e0}
 </style></head><body><div class="app">
 <h1>📱 カズ専用・底値帳</h1><div class="sub">Safari用Webアプリ・登録済み商品を一覧表示</div>
 <div class="syncbar"><div class="syncinfo"><b id="syncTitle">☁️ 同期：未接続</b><div id="syncDetail" class="syncdetail">所有者本人のGoogleアカウントでログインしてください。</div></div><button id="loginBtn" class="syncbtn">Googleでログイン</button><button id="logoutBtn" class="syncbtn secondary" hidden>ログアウト</button></div>
@@ -81,7 +82,7 @@ body.owner-ready #ownerGate{display:none}
 </section></div>
 <dialog id="editDialog"><div class="modalbody"><div class="modalhead"><h2>価格記録を編集</h2><button id="closeEdit" class="closebtn" type="button">閉じる</button></div>
 <form id="editForm"><div class="editgrid">
-<div class="editfield full" id="imageEditor"><label for="productImageFile">商品画像（同じ商品の店舗・価格履歴で共有）</label><div id="productImagePreview" style="height:120px;display:flex;align-items:center;justify-content:center;background:#f1f3f5">画像なし</div><input id="productImageFile" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif"><div id="productImageStatus" role="status"></div><div class="cardactions"><button type="button" class="cardaction" id="saveProductImage">画像を保存して同期</button><button type="button" class="cardaction" id="removeProductImage">画像を削除</button></div><small>画像は価格記録とは別に保存します。長辺512px・100KB以下へ自動圧縮。元画像は送信しません。</small></div>
+<div class="editfield full" id="imageEditor"><label for="productImageFile">商品画像（同じ商品の店舗・価格履歴で共有）</label><button type="button" id="imageDropZone" aria-label="商品画像を選択" aria-describedby="imageDropHelp"><span id="productImagePreview">画像なし</span><span id="imageDropHelp">画像をここにドラッグ＆ドロップ<br>またはクリックして選択</span></button><input id="productImageFile" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif"><div id="productImageStatus" role="status"></div><div class="cardactions"><button type="button" class="cardaction" id="removeProductImage">画像を削除</button></div><small>画像は価格記録とは別に保存します。長辺512px・100KB以下へ自動圧縮。元画像は送信しません。画像の変更・削除・復元も、下部の「保存して同期」で確定します。</small></div>
 <div class="editfield"><label for="editDisplayName">表示名・俗称</label><input id="editDisplayName" required></div>
 <div class="editfield"><label for="editFormalName">正式商品名</label><input id="editFormalName"></div>
 <div class="editfield"><label for="editSource">店舗名</label><select id="editSource" required></select></div>
@@ -98,7 +99,7 @@ body.owner-ready #ownerGate{display:none}
 <div class="editfield full"><label for="editSearchWords">検索ワード</label><input id="editSearchWords"></div>
 <div class="editfield full"><label for="editNote">備考</label><textarea id="editNote"></textarea></div>
 <fieldset class="modebox"><legend>価格記録の保存方法</legend><label><input type="radio" name="priceSaveMode" value="replace" checked> この価格記録を修正する</label><label><input type="radio" name="priceSaveMode" value="add"> 新しい価格履歴として追加する</label></fieldset>
-</div><div class="editbuttons"><button id="saveEdit" class="saveedit" type="submit">保存して同期</button><button id="deleteEdit" class="deleteedit" type="button">この価格記録を削除</button></div></form></div></dialog>
+</div><div id="editSaveStatus" role="alert"></div><div class="editbuttons"><button id="saveEdit" class="saveedit" type="submit">保存して同期</button><button id="deleteEdit" class="deleteedit" type="button">この価格記録を削除</button></div></form></div></dialog>
 <dialog id="historyDialog"><div class="modalbody"><div class="modalhead"><h2 id="historyTitle">価格履歴</h2><button id="closeHistory" class="closebtn" type="button">閉じる</button></div><div id="historyList" class="historylist"></div></div></dialog>
 <div class="bottom"><div class="navs"><button class="nav active" data-p="products">🔎<br>商品</button><button class="nav" data-p="sources">🏬<br>販売元</button><button class="nav" data-p="favorites">⭐<br>いつもの</button><button class="nav" data-p="add">＋<br>登録</button></div></div>
 <dialog id="detailDialog"><div class="modalbody"><div class="modalhead"><h2>商品詳細</h2><button id="closeDetail" class="closebtn" type="button">閉じる</button></div><div id="detailContent"></div></div></dialog>
@@ -496,11 +497,12 @@ $("addPrice").onclick=async()=>{
 $("addSource").onclick=()=>openStoreEditor();
 $("backup").onclick=()=>{let a=document.createElement("a"),b=new Blob([JSON.stringify({sources:S,data:D},null,2)],{type:"application/json"});a.href=URL.createObjectURL(b);a.download="底値帳バックアップ.json";a.click()}
 
-$("closeEdit").onclick=()=>$("editDialog").close();
+function closeEditor(){if(imageBusy)return;if(imagePending&&!confirm('保存前の画像変更を破棄して閉じますか？'))return;imageSelection++;imagePending=null;$("editDialog").close()}
+$("closeEdit").onclick=closeEditor;
 $("closeHistory").onclick=()=>$("historyDialog").close();
 $("editForm").onsubmit=async e=>{
   e.preventDefault();const current=D.find(x=>String(x.id)===String(editingId));if(!current)return;
-  if(imageBusy||imagePending){alert('画像の保存がまだ完了していません。「画像を保存して同期」を先に押してください。');return}
+  if(imageBusy)return;
   const name=$("editDisplayName").value.trim(),source=$("editSource").value;
   if(!name||!source)return alert("表示名・俗称と店舗名を入力してください。");
   const mode=document.querySelector('input[name="priceSaveMode"]:checked')?.value||"replace";
@@ -520,14 +522,15 @@ $("editForm").onsubmit=async e=>{
   };
   if(mode==="add"){item.id=newRecordId();item.recordId="";item.originalMemo="";item.specEdited=true}
   const edited=recalcEditedItem(normalizeItem(item));
-  const button=$("saveEdit");button.disabled=true;button.textContent="保存中…";
+  imageControlsBusy(true);$("saveEdit").textContent="保存中…";$("editSaveStatus").textContent='';
   try{
+    await saveEditedProduct(edited,imagePending);
+    imagePending=null;$("productImageFile").value='';
     $("editDialog").close();
-    const saved=await saveRecordChange(edited.id,{item:edited,deleted:false});
-    if(saved===false)return alert("Firebase同期に失敗したため、変更を取り消しました。通信状態を確認して、もう一度保存してください。");
-    if(saved==="local")alert("変更はこの端末に保存されました。現在はFirebase同期が未接続です。");
-  }
-  finally{button.disabled=false;button.textContent="保存して同期"}
+  }catch(e){
+    $("editSaveStatus").textContent='未保存：'+imageError(e)+' 入力と画像プレビューを保持しています。';
+    setSync('⚠️ 保存エラー','商品情報と画像の保存が完了していません。','syncerror');
+  }finally{imageControlsBusy(false);$("saveEdit").textContent="保存して同期"}
 };
 $("deleteEdit").onclick=async()=>{
   const item=D.find(x=>String(x.id)===String(editingId));if(!item)return;
@@ -546,7 +549,7 @@ $("loginBtn").onclick=async()=>{
 $("logoutBtn").onclick=async()=>{await firebaseSignOut(auth)};
 
 const OWNER_UID='GG6hrmShwkYOB8edEetUJORDBJn1';
-let authEpoch=0;
+let authEpoch=0,editCommitPending=false;
 function isOwner(){return currentUser?.uid===OWNER_UID}
 onAuthStateChanged(auth,async user=>{
   const session=++authEpoch;
@@ -610,14 +613,14 @@ onAuthStateChanged(auth,async user=>{
       if(Array.isArray(v.data))stateData=v.data.map(normalizeItem);
       if(Array.isArray(v.migrations))M=v.migrations;
       applyRecordChanges(false);renderAll();applyingCloud=false;
-      setSync("☁️ 同期済み","最新データを受信しました。","synced");
+      if(!editCommitPending)setSync("☁️ 同期済み","最新データを受信しました。","synced");
     },e=>{console.error(e);setSync("⚠️ 同期エラー","Firestoreのルールを確認してください。","syncerror")});
     unsubscribeRecords=onSnapshot(recordsRef,s=>{
       if(session!==authEpoch||!isOwner())return;
       const next=new Map();
       s.docs.forEach(record=>{const value=record.data(),id=String(value.id||"");if(id)next.set(id,value.deleted?{deleted:true}:{deleted:false,item:value.item})});
       recordChanges=next;applyingCloud=true;const changed=applyRecordChanges(false);if(changed)renderCurrentPanel();applyingCloud=false;
-      setSync("☁️ 同期済み","商品・価格記録の差分同期が有効です。","synced");
+      if(!editCommitPending)setSync("☁️ 同期済み","商品・価格記録の差分同期が有効です。","synced");
     },e=>{console.error(e);setSync("⚠️ 同期エラー","価格記録の差分同期に接続できません。","syncerror")});
   }catch(e){
     console.error(e);setSync("⚠️ 接続エラー","Firestoreのルールを確認してください。","syncerror");
@@ -655,6 +658,7 @@ async function getProductImage(key){
   })();imageFlights.set(flightKey,job);try{return await job}finally{imageFlights.delete(flightKey)}
 }
 async function paintProductImage(el){
+  if(el.id==='productImagePreview'&&(imagePending||imageBusy))return;
   const key=el.dataset.imageProduct,epoch=imageEpoch,revision=imageHeads.get(key)?.revision,selection=imageSelection;
   if(!key)return;
   if(!imageUser||!imageHeads.has(key)||imageHeads.get(key).deleted){el.textContent='画像なし';return}
@@ -677,9 +681,9 @@ function resetProductImages(user){
   },e=>{imageReady=false;$('productImageStatus').textContent=imageError(e)});
 }
 function openImageEditor(item){
-  imageEditorKey=imageProductId(item);imageSelection++;imagePending=null;$('productImageFile').value='';
+  imageEditorKey=imageProductId(item);imageSelection++;imagePending=null;$('productImageFile').value='';$('editSaveStatus').textContent='';$('productImagePreview').textContent='画像なし';
   $('productImagePreview').dataset.imageProduct=imageEditorKey;
-  $('productImageStatus').textContent=imageUser?'画像は全店舗で共通です。画像専用ボタンで保存してください。':'画像操作にはGoogleログインが必要です。';
+  $('productImageStatus').textContent=imageUser?'画像は全店舗で共通です。変更は下部の「保存して同期」で確定します。':'画像操作にはGoogleログインが必要です。';
   paintProductImage($('productImagePreview'));
   $('restoreProductImage').disabled=!imageHeads.get(imageEditorKey)?.deleted;
 }
@@ -694,47 +698,78 @@ async function compressProductImage(file){
     throw Error('100KB以下に圧縮できませんでした。別の画像を選んでください。');
   }catch(e){if(e.name==='EncodingError')throw Error('このブラウザでは画像を開けません。JPEG・PNGで選び直してください。');throw e}finally{URL.revokeObjectURL(url)}
 }
-function imageControlsBusy(busy){imageBusy=busy;['productImageFile','saveProductImage','removeProductImage','saveEdit','closeEdit'].forEach(id=>$(id).disabled=busy)}
-$('editDialog').addEventListener('cancel',e=>{if(imageBusy)e.preventDefault()});
-$('productImageFile').onchange=async()=>{
-  const file=$('productImageFile').files[0],selection=++imageSelection;if(!file)return;
-  imagePending=null;imageControlsBusy(true);$('productImageStatus').textContent='画像を縮小・圧縮中…';
-  try{const value=await compressProductImage(file);if(selection!==imageSelection)return;imagePending=value;
-    const img=document.createElement('img');img.src=value.dataUrl;img.alt='保存前のプレビュー';img.style.cssText='max-width:100%;height:120px;object-fit:contain';$('productImagePreview').replaceChildren(img);
-    $('productImageStatus').textContent=`${value.width}×${value.height}px・${(value.bytes/1024).toFixed(1)}KB（未保存）`;
-  }catch(e){$('productImageStatus').textContent=imageError(e)}finally{imageControlsBusy(false)}
-};
-async function saveProductImage(remove=false){
-  if(imageBusy)return;
-  if(!imageUser||!imageReady||!navigator.onLine){$('productImageStatus').textContent='オンラインでGoogleログイン・画像同期の接続を確認してください。';return}
-  if(!remove&&!imagePending){$('productImageStatus').textContent='先に画像を選んでください。';return}
-  if(!imageHeads.has(imageEditorKey)&&imageHeads.size>=IMAGE_MAX_COUNT){$('productImageStatus').textContent='画像登録は最大500商品です。追加を停止しました。';return}
-  if(imageEditorKey.length>1400){$('productImageStatus').textContent='商品名が長すぎるため画像を登録できません。';return}
-  if(remove&&!confirm('この商品の全店舗共通画像を削除しますか？価格記録は削除しません。'))return;
-  const key=imageEditorKey,uid=imageUser,epoch=imageEpoch,revision=crypto.randomUUID();
-  let value=remove?{deleted:true,revision}:{...imagePending,deleted:false,revision};
-  if(!remove&&!validImage(value))return;
-  imageControlsBusy(true);$('productImageStatus').textContent='画像を保存・同期中…';
-  try{const batch=writeBatch(db);
-    // Soft deletion retains one compressed image for recovery, never any original photo.
-    if(remove){const previous=await getDoc(doc(db,'users',uid,'productImages',key));if(previous.exists())value={...previous.data(),deleted:true,revision}}
-    batch.set(doc(db,'users',uid,'productImages',key),{...value,productId:key,updatedAt:serverTimestamp()});
-    batch.set(doc(db,'users',uid,'productImageHeads',key),{revision,deleted:remove,bytes:remove?0:value.bytes,updatedAt:serverTimestamp()});
-    await batch.commit();if(epoch!==imageEpoch)return;
-    imageHeads.set(key,{revision,deleted:remove});imageCache.set(uid+'/'+key,value);await imageDisk('put',uid+'/'+key,value);imagePending=null;
-    document.querySelectorAll('[data-image-product]').forEach(el=>{if(el.dataset.imageProduct===key)imageObserver.observe(el)});imageControlsBusy(false);await paintProductImage($('productImagePreview'));
-    $('productImageStatus').textContent=remove?'画像を削除して同期しました。':'画像を保存して同期しました。';$('productImageFile').value='';
-    $('restoreProductImage').disabled=!remove;
-  }catch(e){$('productImageStatus').textContent='未保存：'+imageError(e)}finally{imageControlsBusy(false)}
+let imageDisabledControls=[];
+function imageControlsBusy(busy){
+  imageBusy=busy;
+  if(busy){imageDisabledControls=[...$('editDialog').querySelectorAll('input,select,textarea,button')].map(el=>[el,el.disabled]);imageDisabledControls.forEach(([el])=>el.disabled=true)}
+  else{imageDisabledControls.forEach(([el,disabled])=>el.disabled=disabled);imageDisabledControls=[]}
 }
-$('saveProductImage').onclick=()=>saveProductImage(false);
-$('removeProductImage').onclick=()=>saveProductImage(true);
+$('editDialog').addEventListener('cancel',e=>{e.preventDefault();closeEditor()});
+function pendingImagePreview(value,message){
+  imagePending=value;
+  if(value.deleted)$('productImagePreview').textContent='画像なし（削除予定・未保存）';
+  else{const img=document.createElement('img');img.src=value.dataUrl;img.alt='保存前のプレビュー';img.style.cssText='max-width:100%;height:120px;object-fit:contain';$('productImagePreview').replaceChildren(img)}
+  $('productImageStatus').textContent=message+' 下部の「保存して同期」で確定します。';
+}
+async function selectProductImage(file){
+  if(!file||imageBusy)return;
+  const selection=++imageSelection,epoch=imageEpoch;
+  imageControlsBusy(true);$('productImageStatus').textContent='画像を縮小・圧縮中…（未保存）';
+  try{const value=await compressProductImage(file);if(selection!==imageSelection||epoch!==imageEpoch)return;
+    pendingImagePreview(value,`${value.width}×${value.height}px・${(value.bytes/1024).toFixed(1)}KB（未保存）`);
+    $('editSaveStatus').textContent='';
+  }catch(e){$('productImageStatus').textContent='画像を選択できませんでした：'+imageError(e)+' 直前の画像状態は変更していません。'}finally{imageControlsBusy(false);$('productImageFile').value=''}
+}
+$('productImageFile').onchange=()=>selectProductImage($('productImageFile').files[0]);
+const dropZone=$('imageDropZone');
+dropZone.onclick=()=>{if(!imageBusy)$('productImageFile').click()};
+['dragenter','dragover'].forEach(type=>dropZone.addEventListener(type,e=>{e.preventDefault();if(!imageBusy){e.dataTransfer.dropEffect='copy';dropZone.classList.add('dragover')}}));
+dropZone.addEventListener('dragleave',()=>dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();dropZone.classList.remove('dragover');if(imageBusy)return;
+  if(e.dataTransfer.files.length!==1){$('productImageStatus').textContent='画像ファイルを1枚だけ置いてください。';return}
+  selectProductImage(e.dataTransfer.files[0]);
+});
+// A drop outside the target must not navigate away and discard the form.
+['dragover','drop'].forEach(type=>document.addEventListener(type,e=>{if($('editDialog').open&&Array.from(e.dataTransfer?.types||[]).includes('Files'))e.preventDefault()}));
+async function saveEditedProduct(edited,pending){
+  if(!isOwner()||!recordsRef||!cloudReady||!navigator.onLine)throw Error('オンラインで本人のGoogleログイン・同期完了を確認してください。');
+  const uid=currentUser.uid,epoch=imageEpoch,key=imageEditorKey;
+  let value=null,revision=null;
+  if(pending){
+    if(imageUser!==uid||!imageReady)throw Error('画像同期の接続を確認してから保存してください。');
+    if(key.length>1400)throw Error('商品名が長すぎるため画像を登録できません。');
+    if(!pending.deleted&&!imageHeads.has(key)&&imageHeads.size>=IMAGE_MAX_COUNT)throw Error('画像登録は最大500商品です。');
+    if(!pending.deleted&&!validImage(pending))throw Error('画像データの形式またはサイズが不正です。');
+    revision=crypto.randomUUID();value={...pending,deleted:!!pending.deleted,revision};
+  }
+  const batch=writeBatch(db);
+  batch.set(doc(recordsRef,recordDocumentId(edited.id)),{id:String(edited.id),deleted:false,item:edited,updatedAt:serverTimestamp()});
+  if(value){
+    // Merge tombstone preserves the compressed payload for a later staged restore.
+    batch.set(doc(db,'users',uid,'productImages',key),{...value,productId:key,updatedAt:serverTimestamp()},{merge:!!value.deleted});
+    batch.set(doc(db,'users',uid,'productImageHeads',key),{revision,deleted:value.deleted,bytes:value.deleted?0:value.bytes,updatedAt:serverTimestamp()});
+  }
+  setSync('☁️ 保存中…','商品情報・価格記録・画像をまとめて同期しています。');
+  editCommitPending=true;
+  try{await batch.commit()}finally{editCommitPending=false}
+  if(epoch!==imageEpoch||currentUser?.uid!==uid)return;
+  recordChanges.set(String(edited.id),{item:edited,deleted:false});applyRecordChanges(false);saveLocal();
+  if(value){imageHeads.set(key,{revision,deleted:value.deleted,bytes:value.deleted?0:value.bytes});imageCache.delete(uid+'/'+key);if(!value.deleted){imageCache.set(uid+'/'+key,value);void imageDisk('put',uid+'/'+key,value)}}
+  renderCurrentPanel();setSync('☁️ 同期済み','商品情報・価格記録・画像の保存が完了しました。','synced');
+}
+$('removeProductImage').onclick=()=>{
+  if(imageBusy)return;
+  if(!confirm('全店舗共通の画像を削除予定にしますか？下部の「保存して同期」までは削除されません。'))return;
+  imageSelection++;pendingImagePreview({deleted:true},'画像の削除予定（未保存）');
+  $('restoreProductImage').disabled=false;
+};
 const restoreImageButton=document.createElement('button');restoreImageButton.id='restoreProductImage';restoreImageButton.type='button';restoreImageButton.className='cardaction';restoreImageButton.textContent='削除した画像を復元';restoreImageButton.disabled=true;$('imageEditor').append(restoreImageButton);
 restoreImageButton.onclick=async()=>{
   if(imageBusy||!imageUser||!imageReady)return;
-  const epoch=imageEpoch,key=imageEditorKey;imageControlsBusy(true);
-  try{const snap=await getDoc(doc(db,'users',imageUser,'productImages',key));if(epoch!==imageEpoch)return;
-    const value=snap.exists()?snap.data():null;if(!validImage(value))throw Error('復元できる画像がありません。');imagePending={dataUrl:value.dataUrl,width:value.width,height:value.height,bytes:value.bytes,mime:value.mime};imageControlsBusy(false);await saveProductImage(false);
+  const epoch=imageEpoch,key=imageEditorKey,selection=++imageSelection;imageControlsBusy(true);
+  try{const snap=await getDoc(doc(db,'users',imageUser,'productImages',key));if(epoch!==imageEpoch||selection!==imageSelection)return;
+    const value=snap.exists()?snap.data():null;if(!validImage(value))throw Error('復元できる保存済み画像がありません。');
+    pendingImagePreview({dataUrl:value.dataUrl,width:value.width,height:value.height,bytes:value.bytes,mime:value.mime},'画像の復元予定（未保存）');
   }catch(e){$('productImageStatus').textContent=imageError(e)}finally{imageControlsBusy(false)}
 };
 fillSources();favs();renderProducts();
