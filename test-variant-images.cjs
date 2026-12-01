@@ -1,0 +1,24 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
+const h=fs.readFileSync(require('path').join(__dirname,'index.html'),'utf8');
+const section=(a,b)=>h.slice(h.indexOf(a),h.indexOf(b,h.indexOf(a)));
+const fields={};const $=id=>fields[id]??=( {value:'',dataset:{},addEventListener(){}} );
+const c={console,$,imageHeads:new Map(),imageCache:new Map(),imageEditorKey:'old-name',imagePending:null,imageBusy:false,imageSelection:0,paintProductImage(){},legacyMetadata:{},editorInitialSpec:{},specFields:{contentAmount:'editContentAmount',contentUnit:'editContentUnit',purchaseCount:'editPurchaseCount',purchaseUnit:'editPurchaseUnit',metersPerRoll:'editMetersPerRoll',rollCount:'editRollCount'}};
+vm.createContext(c);
+for(const [a,b] of [['function normalizeItem','// Private records'],['function base','function brandLabel'],['function amountText','function card'],['function recalcEditedItem','function openEditor'],['function readEditedProduct','$("editForm").onsubmit'],['function imageProductId','const imageObserver']])vm.runInContext(section(a,b),c);
+const joy={id:'a',p:'JOY',displayName:'JOY',contentAmount:930,contentUnit:'ml',purchaseCount:1,price:492,source:'カワチ',imageProductId:'name-JOY'};
+const variants=[joy,...[1490,1680].map(n=>({...joy,contentAmount:n})),...[1490,1680].map(n=>({...joy,contentAmount:n,purchaseCount:2}))];
+assert.equal(new Set(variants.map(c.imageProductId)).size,5);
+assert.equal(c.imageProductId(joy),c.imageProductId({...joy,id:'b',source:'ツルハ',price:498,date:'2026-12-01'}));
+assert.notEqual(c.imageProductId(joy),c.imageProductId({...joy,variantSpecification:'別パッケージ'}));
+assert.notEqual(c.imageProductId(joy),'name-JOY');
+assert.equal(c.imageProductId({...joy,contentAmount:1000}),c.imageProductId({...joy,contentAmount:1,contentUnit:'L'}));
+assert.equal(c.productMasters(variants.concat({...joy,id:'b',source:'ツルハ'})).length,5);
+// A plain image edit keeps memo-derived specifications and missing legacy fields intact.
+Object.assign(fields,{editDisplayName:{value:'JOY'},editFormalName:{value:''},editVariantSpecification:{value:''},editSource:{value:'カワチ'},editPrice:{value:'492'},editDate:{value:''},editContentAmount:{value:'930'},editContentUnit:{value:'ml'},editPurchaseCount:{value:'1'},editPurchaseUnit:{value:'点'},editMetersPerRoll:{value:''},editRollCount:{value:''},editMajor:{value:'洗剤'},editMinor:{value:''},editSearchWords:{value:''},editNote:{value:''}});
+c.editorInitialSpec=Object.fromEntries(Object.entries(c.specFields).map(([k,id])=>[k,fields[id].value]));
+assert.equal(c.imageProductId(c.normalizeItem(c.readEditedProduct(joy))),c.imageProductId(joy));
+c.D=[joy];c.editingId='a';c.imageEditorKey=c.imageProductId(joy);c.imagePending={deleted:true};fields.editContentAmount.value='1680';c.refreshImageVariant();assert.equal(c.imagePending,null);assert.equal(c.imageEditorKey,c.imageProductId({...joy,contentAmount:1680}));
+c.imagePending={dataUrl:'new image'};fields.editContentAmount.value='1490';c.refreshImageVariant();assert.equal(c.imagePending.dataUrl,'new image');
+c.imagePending={sourceVariantKey:c.imageEditorKey,dataUrl:'restored'};fields.editContentAmount.value='930';c.refreshImageVariant();assert.equal(c.imagePending,null);
+const roll=c.recalcEditedItem({...joy,metersPerRoll:60,rollCount:12,purchaseCount:2,purchaseUnit:'パック'});assert.equal(roll.amount,1440);assert.equal(roll.purchaseCount,2);
+console.log('PASS: five JOY variants isolated; cross-store sharing; package isolation; canonical units; master grouping; unchanged image-only edits; stale delete/restore cleared; uploaded preview retained; roll sets preserved');
