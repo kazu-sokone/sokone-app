@@ -2,7 +2,7 @@ const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
 const h=fs.readFileSync(require('path').join(__dirname,'index.html'),'utf8');
 const section=(a,b)=>h.slice(h.indexOf(a),h.indexOf(b,h.indexOf(a)));
 const fields={};const $=id=>fields[id]??=( {value:'',dataset:{},addEventListener(){}} );
-const c={console,$,imageHeads:new Map(),imageCache:new Map(),imageEditorKey:'old-name',imagePending:null,imageBusy:false,imageSelection:0,paintProductImage(){},legacyMetadata:{},editorInitialSpec:{},specFields:{contentAmount:'editContentAmount',contentUnit:'editContentUnit',purchaseCount:'editPurchaseCount',purchaseUnit:'editPurchaseUnit',metersPerRoll:'editMetersPerRoll',rollCount:'editRollCount'}};
+const c={console,$,unitLabel:x=>x,displayUnits:x=>x,imageHeads:new Map(),imageCache:new Map(),imageEditorKey:'old-name',imagePending:null,imageBusy:false,imageSelection:0,paintProductImage(){},legacyMetadata:{},editorInitialSpec:{},specFields:{contentAmount:'editContentAmount',contentUnit:'editContentUnit',purchaseCount:'editPurchaseCount',purchaseUnit:'editPurchaseUnit',metersPerRoll:'editMetersPerRoll',rollCount:'editRollCount'}};
 vm.createContext(c);
 for(const [a,b] of [['function normalizeItem','// Private records'],['function base','function brandLabel'],['function amountText','function card'],['function recalcEditedItem','function openEditor'],['function readEditedProduct','$("editForm").onsubmit'],['function imageProductId','const imageObserver']])vm.runInContext(section(a,b),c);
 const joy={id:'a',p:'JOY',displayName:'JOY',contentAmount:930,contentUnit:'ml',purchaseCount:1,price:492,source:'カワチ',imageProductId:'name-JOY'};

@@ -1,0 +1,28 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict'),path=require('path');
+const h=fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
+const part=(a,b)=>h.slice(h.indexOf(a),h.indexOf(b,h.indexOf(a)));
+const elements={},$=id=>elements[id]??={value:'',textContent:'',querySelectorAll:()=>[],innerHTML:'',open:false};
+let writes=[],fail=false,gets=0,paint=0,labels=[];
+const c={$,D:[],console,crypto:{randomUUID:()=> 'test-id'},navigator:{onLine:true},isOwner:()=>true,currentUser:{uid:'owner'},imageUser:'owner',imageReady:true,imageEpoch:1,IMAGE_MAX_COUNT:500,imageHeads:new Map(),imageCache:new Map(),imageDisk:async()=>{},validImage:()=>true,db:{},doc:(...a)=>a.slice(1).join('/'),serverTimestamp:()=>0,writeBatch:()=>({set:(...a)=>writes.push(a),commit:async()=>{if(fail)throw Error('write denied')}}),setDoc:async(...a)=>writes.push(a),optionText:String,renderCurrentPanel(){},setTimeout(){},document:{querySelectorAll:()=>[]},innerHeight:800,paintProductImage(){paint++},imageObserver:{observe(){}},imageBusy:false,imageEditorKey:'v930',imagePending:null,imageError:e=>e.message,confirm:()=>true,alert(){},prompt:()=>null};vm.createContext(c);
+vm.runInContext(part('const DEFAULT_UNITS','function base'),c);
+vm.runInContext(part('function base','// A derived master'),c);
+vm.runInContext(part('const imageOperations','function bindImageDrops'),c);
+c.imageFeedback=(key,label)=>labels.push(label);c.refreshImageTargets=()=>paint++;
+(async()=>{
+ assert.equal(c.base({amount:5,unit:'食',price:500}).v,100);assert.equal(c.base({amount:5,unit:'食',price:500}).l,'円/1食');
+ assert.equal(c.base({amount:2,unit:'kg',price:1000}).v,50);
+ vm.runInContext('unitSettings={"食":{label:"食分"},"g":{label:"グラム"}};unitReady=true;',c);
+ assert.equal(c.base({amount:5,unit:'食',price:500}).l,'円/1食分');assert.equal(c.displayUnits('285g×2個'),'285グラム×2個');assert.equal(c.displayUnits('厚み0.02mm・50枚'),'厚み0.02mm・50枚');
+ c.D=[{unit:'食',contentUnit:'食'}];writes=[];await c.changeUnit('食','食分',true);assert.equal(writes.length,0);
+ await c.changeUnit('食','食事',false);assert.equal(writes.length,1);assert(writes[0][0].endsWith('/settings/units'));assert.equal(c.D[0].unit,'食');assert.equal(c.unitLabel('食'),'食事');
+ writes=[];await c.changeUnit('new','箱',false);assert.equal(writes.length,0);
+ const img={dataUrl:'data:image/jpeg;base64,YQ==',width:1,height:1,bytes:1,mime:'image/jpeg'};
+ writes=[];await c.commitImageOnly('v930',img);assert.equal(writes.length,2);assert(writes.every(w=>/productImage/.test(w[0])));assert(!writes.some(w=>/priceRecords|app\/state/.test(w[0])));assert.equal(c.imageCache.get('owner/v930').dataUrl,img.dataUrl);
+ writes=[];await c.commitImageOnly('v930',{deleted:true});assert.equal(writes.length,2);assert.equal(writes[0][2].merge,true);assert.equal(c.imageHeads.get('v930').deleted,true);
+ writes=[];await c.commitImageOnly('v930',img);assert.equal(c.imageHeads.get('v930').deleted,false);assert.equal(writes.length,2);
+ const old=c.imageHeads.get('v930');fail=true;labels=[];await c.runImageOperation('v930',()=>c.commitImageOnly('v930',{deleted:true}));assert.equal(c.imageHeads.get('v930'),old);assert(labels.some(x=>x.includes('保存に失敗')));assert(!labels.includes('✓ 保存済み'));assert(paint>0);
+ fail=false;c.navigator.onLine=false;writes=[];await assert.rejects(c.commitImageOnly('v1680',img),/オンライン/);assert.equal(writes.length,0);
+ c.navigator.onLine=true;let release;const wait=new Promise(r=>release=r);const first=c.runImageOperation('v930',()=>wait);assert.equal(await c.runImageOperation('v930',()=>{throw Error('should not run')}),false);release();await first;
+ assert(h.includes('scrollTop=0'));assert(h.includes('focus({preventScroll:true})'));assert(h.includes('id="editAddStore"'));assert(!h.includes('id="saveProductImage"'));
+ console.log('PASS: 食/custom unit calculations, aliases, used-unit deletion guard, collision guard; exactly two image-only writes; soft deletion/restore; rollback status; offline guard; same-variant lock; editor top reset and store entry');
+})().catch(e=>{console.error(e);process.exitCode=1});

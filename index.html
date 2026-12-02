@@ -51,6 +51,7 @@ dialog{width:min(680px,calc(100% - 24px));max-height:90vh;border:0;border-radius
 body:not(.owner-ready) .panel,body:not(.owner-ready) .bottom{display:none!important}
 body.owner-ready #ownerGate{display:none}
 #imageDropZone{display:flex;flex-direction:column;align-items:center;width:100%;padding:10px;border:2px dashed #8baee0;border-radius:12px;background:#f1f6ff;color:#174f98;cursor:pointer;min-height:175px}#imageDropZone.dragover{background:#d9eaff;border-color:#1769e0}#productImagePreview{height:120px;width:100%;display:flex;align-items:center;justify-content:center}#imageDropHelp{font-size:14px;line-height:1.5;margin-top:6px}#editSaveStatus{color:#a12626;font-weight:700;margin-top:12px}#imageDropZone:focus-visible{outline:3px solid #1769e0}
+.thumb.dragover{outline:3px solid #1769e0;background:#d9eaff}.image-feedback{font-size:12px;font-weight:700;line-height:1.4;color:#176035}.image-feedback.error{color:#a12626}.unitrow{display:flex;align-items:center;gap:8px;margin:10px 0}.unitrow span{flex:1}
 </style></head><body><div class="app">
 <h1>📱 カズ専用・底値帳</h1><div class="sub">Safari用Webアプリ・登録済み商品を一覧表示</div>
 <div class="syncbar"><div class="syncinfo"><b id="syncTitle">☁️ 同期：未接続</b><div id="syncDetail" class="syncdetail">所有者本人のGoogleアカウントでログインしてください。</div></div><button id="loginBtn" class="syncbtn">Googleでログイン</button><button id="logoutBtn" class="syncbtn secondary" hidden>ログアウト</button></div>
@@ -78,15 +79,15 @@ body.owner-ready #ownerGate{display:none}
 <div class="grid"><div><label>内容量</label><input id="am" type="number" inputmode="decimal"></div><div><label>単位</label><select id="un"><option>g</option><option>kg</option><option>ml</option><option>L</option><option>個</option><option>枚</option><option>m</option></select></div></div>
 <label>販売元</label><select id="so"></select><label>備考</label><textarea id="no"></textarea><button id="addPrice" class="primary">登録する</button></div>
 <div class="form"><h2>＋販売元を追加</h2><label>名前</label><input id="sn" placeholder="例：田中さん"><label>種類</label><select id="st"><option value="shop">🏬お店</option><option value="person">👤人</option></select><button id="addSource" class="primary">追加する</button></div>
-<div class="form"><h2>バックアップ</h2><button id="backup" class="primary">データを書き出す</button></div>
+<div class="form"><h2>単位管理</h2><button id="manageUnits" class="primary">単位を追加・変更・削除</button></div><div class="form"><h2>バックアップ</h2><button id="backup" class="primary">データを書き出す</button></div>
 </section></div>
 <dialog id="editDialog"><div class="modalbody"><div class="modalhead"><h2>価格記録を編集</h2><button id="closeEdit" class="closebtn" type="button">閉じる</button></div>
 <form id="editForm"><div class="editgrid">
-<div class="editfield full" id="imageEditor"><label for="productImageFile">商品画像（同じ容量・個数・仕様の店舗間で共有）</label><button type="button" id="imageDropZone" aria-label="商品画像を選択" aria-describedby="imageDropHelp"><span id="productImagePreview">画像なし</span><span id="imageDropHelp">画像をここにドラッグ＆ドロップ<br>またはクリックして選択</span></button><input id="productImageFile" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif"><div id="productImageStatus" role="status"></div><div class="cardactions"><button type="button" class="cardaction" id="removeProductImage">画像を削除</button></div><small>画像は価格記録とは別に保存します。長辺512px・100KB以下へ自動圧縮。元画像は送信しません。画像の変更・削除・復元も、下部の「保存して同期」で確定します。</small></div>
+<div class="editfield full" id="imageEditor"><label for="productImageFile">商品画像（同じ容量・個数・仕様の店舗間で共有）</label><button type="button" id="imageDropZone" aria-label="商品画像を選択" aria-describedby="imageDropHelp"><span id="productImagePreview">画像なし</span><span id="imageDropHelp">画像をここにドラッグ＆ドロップ<br>またはクリックして選択</span></button><input id="productImageFile" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif"><div id="productImageStatus" role="status"></div><div class="cardactions"><button type="button" class="cardaction" id="removeProductImage">画像を削除</button></div><small>画像は価格記録とは別に保存します。長辺512px・100KB以下へ自動圧縮。元画像は送信しません。画像の追加・変更は下部の「保存して同期」で確定。削除・復元はその場で同期します。</small></div>
 <div class="editfield"><label for="editDisplayName">表示名・俗称</label><input id="editDisplayName" required></div>
 <div class="editfield full"><label for="editVariantSpecification">商品仕様・パッケージの区別</label><input id="editVariantSpecification" placeholder="同じ容量でも異なる香り・種類・パッケージなど（不明なら空欄）"></div>
 <div class="editfield"><label for="editFormalName">正式商品名</label><input id="editFormalName"></div>
-<div class="editfield"><label for="editSource">店舗名</label><select id="editSource" required></select></div>
+<div class="editfield"><label for="editSource">店舗名</label><select id="editSource" required></select><button type="button" class="cardaction" id="editAddStore">＋新しい販売店を追加</button></div>
 <div class="editfield"><label for="editPrice">価格（円）</label><input id="editPrice" type="number" min="0" step="0.01" inputmode="decimal"></div>
 <div class="editfield"><label for="editContentAmount">1単位の容量・数量</label><input id="editContentAmount" type="number" min="0" step="0.001" inputmode="decimal"></div>
 <div class="editfield"><label for="editContentUnit">単位</label><select id="editContentUnit"><option value="">未確認</option><option>g</option><option>kg</option><option>ml</option><option>L</option><option>個</option><option>枚</option><option>本</option><option>袋</option><option>m</option></select></div>
@@ -101,7 +102,7 @@ body.owner-ready #ownerGate{display:none}
 <div class="editfield full"><label for="editNote">備考</label><textarea id="editNote"></textarea></div>
 <fieldset class="modebox"><legend>価格記録の保存方法</legend><label><input type="radio" name="priceSaveMode" value="replace" checked> この価格記録を修正する</label><label><input type="radio" name="priceSaveMode" value="add"> 新しい価格履歴として追加する</label></fieldset>
 </div><div id="editSaveStatus" role="alert"></div><div class="editbuttons"><button id="saveEdit" class="saveedit" type="submit">保存して同期</button><button id="deleteEdit" class="deleteedit" type="button">この価格記録を削除</button></div></form></div></dialog>
-<dialog id="historyDialog"><div class="modalbody"><div class="modalhead"><h2 id="historyTitle">価格履歴</h2><button id="closeHistory" class="closebtn" type="button">閉じる</button></div><div id="historyList" class="historylist"></div></div></dialog>
+<dialog id="unitDialog"><div class="modalbody"><div class="modalhead"><h2>単位管理</h2><button type="button" id="closeUnits" class="closebtn">閉じる</button></div><p>単位名の変更は既存の表示にも反映します。数量や換算倍率は変わりません。使用中の単位は削除できません。</p><form id="unitForm"><label for="newUnitName">追加する単位</label><input id="newUnitName" maxlength="30" required><button class="cardaction" type="submit">追加</button></form><div id="unitStatus" role="status"></div><div id="unitRows"></div></div></dialog><dialog id="historyDialog"><div class="modalbody"><div class="modalhead"><h2 id="historyTitle">価格履歴</h2><button id="closeHistory" class="closebtn" type="button">閉じる</button></div><div id="historyList" class="historylist"></div></div></dialog>
 <div class="bottom"><div class="navs"><button class="nav active" data-p="products">🔎<br>商品</button><button class="nav" data-p="sources">🏬<br>販売元</button><button class="nav" data-p="favorites">⭐<br>いつもの</button><button class="nav" data-p="add">＋<br>登録</button></div></div>
 <dialog id="detailDialog"><div class="modalbody"><div class="modalhead"><h2>商品詳細</h2><button id="closeDetail" class="closebtn" type="button">閉じる</button></div><div id="detailContent"></div></div></dialog>
 
@@ -185,7 +186,7 @@ function applyRecordChanges(render=true){
   if(render&&changed)renderCurrentPanel();
   return changed;
 }
-function renderAll(){fillSources();favs();renderProducts($("q")?.value||"")}
+function renderAll(){refreshUnitSelects();fillSources();favs();renderProducts($("q")?.value||"")}
 function renderCurrentPanel(){
   const active=document.querySelector(".panel.active")?.id;
   if(active==="products")renderProducts($("q")?.value||"");
@@ -214,18 +215,54 @@ async function saveRecordChange(id,change){
     return false;
   }
 }
+const DEFAULT_UNITS=['個','枚','本','食','袋','箱','ロール','m','g','kg','ml','L','点','パック','セット'];
+let unitSettings={},unitUnsubscribe=null,unitReady=false,unitSaving=false;
+function unitLabel(id){return unitSettings[id]?.label||id||''}
+function usedUnitIds(){return [...new Set(D.flatMap(x=>[x.unit,x.contentUnit,x.purchaseUnit,...(x.metersPerRoll?['m','ロール']:[])]).filter(Boolean))]}
+function unitIds(){return [...new Set([...DEFAULT_UNITS,...usedUnitIds(),...Object.keys(unitSettings)])]}
+function displayUnits(text){
+  const escaped=unitIds().sort((a,b)=>b.length-a.length).map(u=>u.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
+  return String(text).replace(new RegExp('(\\d)('+escaped.join('|')+')(?=$|[×・\\s])','g'),(_,n,u)=>n+unitLabel(u));
+}
+function refreshUnitSelects(){
+  ['un','editContentUnit','editPurchaseUnit'].forEach(id=>{const el=$(id);if(!el)return;const selected=el.value;
+    const values=unitIds().filter(u=>!unitSettings[u]?.archived||u===selected);
+    el.innerHTML=(id==='editContentUnit'?'<option value="">未確認</option>':'')+values.map(u=>`<option value="${optionText(u)}">${optionText(unitLabel(u))}</option>`).join('');
+    el.value=values.includes(selected)||selected===''?selected:values[0];
+  });
+}
+function renderUnits(){
+  $('unitRows').innerHTML=unitIds().filter(u=>!unitSettings[u]?.archived).map(u=>`<div class="unitrow"><span>${optionText(unitLabel(u))}${usedUnitIds().includes(u)?'（使用中）':''}</span><button type="button" class="cardaction" data-unit-rename="${optionText(u)}">名称変更</button><button type="button" class="cardaction" data-unit-remove="${optionText(u)}">削除</button></div>`).join('');
+  $('unitRows').querySelectorAll('[data-unit-rename]').forEach(b=>b.onclick=async()=>{const id=b.dataset.unitRename,name=prompt('単位名を変更（数量・換算倍率は変更しません）',unitLabel(id));if(name!==null)await changeUnit(id,name,false)});
+  $('unitRows').querySelectorAll('[data-unit-remove]').forEach(b=>b.onclick=async()=>{const id=b.dataset.unitRemove;if(usedUnitIds().includes(id)){alert('この単位は商品・価格履歴で使用中のため削除できません。');return}if(confirm(`単位「${unitLabel(id)}」を選択肢から削除しますか？`))await changeUnit(id,unitLabel(id),true)});
+}
+async function changeUnit(id,label,archived){
+  if(unitSaving)return;label=String(label).trim();
+  if(!label||label.length>30){$('unitStatus').textContent='単位名は1～30文字で入力してください。';return}
+  if(unitIds().some(u=>u!==id&&unitLabel(u).normalize('NFKC')===label.normalize('NFKC'))){$('unitStatus').textContent='同じ単位名がすでにあります。';return}
+  if(!isOwner()||!unitReady||!navigator.onLine){$('unitStatus').textContent='本人のログインと同期完了を確認してください。';return}
+  if(archived&&usedUnitIds().includes(id))return;
+  unitSaving=true;$('unitStatus').textContent='保存中…';const uid=currentUser.uid;
+  try{await setDoc(doc(db,'users',uid,'settings','units'),{entries:{[id]:{label,archived}},updatedAt:serverTimestamp()},{merge:true});if(currentUser?.uid!==uid)return;unitSettings[id]={label,archived};refreshUnitSelects();renderUnits();renderCurrentPanel();$('unitStatus').textContent='✓ 単位を保存しました';$('newUnitName').value=''}catch(e){$('unitStatus').textContent='保存に失敗しました：'+(e.message||'')}finally{unitSaving=false}
+}
+function resetUnits(user){
+  if(unitUnsubscribe)unitUnsubscribe();unitUnsubscribe=null;unitReady=false;unitSettings={};refreshUnitSelects();if(!user)return;
+  const uid=user.uid;unitUnsubscribe=onSnapshot(doc(db,'users',uid,'settings','units'),{includeMetadataChanges:true},snap=>{if(currentUser?.uid!==uid)return;unitReady=!snap.metadata.fromCache;unitSettings=snap.data()?.entries||{};refreshUnitSelects();if($('unitDialog').open)renderUnits();renderCurrentPanel()},e=>{$('unitStatus').textContent='単位同期エラー：'+(e.message||'')});
+}
+$('manageUnits').onclick=()=>{renderUnits();$('unitDialog').showModal()};$('closeUnits').onclick=()=>$('unitDialog').close();
+$('unitForm').onsubmit=async e=>{e.preventDefault();const label=$('newUnitName').value.trim();const existing=unitIds().find(id=>unitLabel(id)===label);await changeUnit(existing||'unit-'+crypto.randomUUID(),label,false)};
 function base(x){
   let a=+x.amount||0,u=x.unit;
-  if(!["g","kg","ml","L","個","枚","m","本","袋"].includes(u)&&Number(x.contentAmount)>0){a=Number(x.contentAmount)*(Number(x.purchaseCount)||1);u=x.contentUnit||""}
+  if(!(a>0&&u)&&Number(x.contentAmount)>0){a=Number(x.contentAmount)*(Number(x.purchaseCount)||1);u=x.contentUnit||""}
   if(u==="kg"){a*=1000;u="g"}if(u==="L"){a*=1000;u="ml"}
   let per=(u==="g"||u==="ml")?100:1;
-  return {v:a&&Number(x.price)>0?x.price/a*per:null,l:u==="g"?"円/100g":u==="ml"?"円/100ml":"円/1"+u}
+  return {v:a&&Number(x.price)>0?x.price/a*per:null,l:u==="g"?"円/100"+unitLabel("g"):u==="ml"?"円/100"+unitLabel("ml"):"円/1"+unitLabel(u)}
 }
 // A derived master keeps every original price record intact. Rebuilt from synced
 // records on each client; no bulk rewrite, deletion or duplicate image payloads.
 function variantKey(x){
   const name=String(x.displayName||x.p||'').normalize('NFKC').trim();
-  const spec=specification(x).normalize('NFKC').replace(/,/g,'').replace(/\s+/g,'').replace(/(\d+(?:\.\d+)?)kg/g,(_,n)=>Number(n)*1000+'g').replace(/(\d+(?:\.\d+)?)L/g,(_,n)=>Number(n)*1000+'ml');
+  const spec=rawSpecification(x).normalize('NFKC').replace(/,/g,'').replace(/\s+/g,'').replace(/(\d+(?:\.\d+)?)kg/g,(_,n)=>Number(n)*1000+'g').replace(/(\d+(?:\.\d+)?)L/g,(_,n)=>Number(n)*1000+'ml');
   return JSON.stringify([name,spec,Math.max(1,Number(x.purchaseCount)||1),...['formalName','manufacturerName','brandName','variantSpecification'].map(k=>String(x[k]||'').normalize('NFKC').trim())]);
 }
 function comparePriceRecords(a,b){
@@ -244,7 +281,7 @@ function variantHistory(x){return D.filter(z=>variantKey(z)===variantKey(x)).sor
 function latest(records=D){return productMasters(records).map(m=>m.current)}
 function hist(x){return variantHistory(x).filter(z=>z.source===x.source).sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')))}
 function recordConditions(x){
-  return [...new Set([x.priceType,x.conditions,x.purchaseConditions,x.specialConditions,Number(x.purchaseCount)>1?`${x.purchaseCount}${x.purchaseUnit||'点'}まとめ買い`:'' ].filter(Boolean))].join('・');
+  return [...new Set([x.priceType,x.conditions,x.purchaseConditions,x.specialConditions,Number(x.purchaseCount)>1?`${x.purchaseCount}${unitLabel(x.purchaseUnit||'点')}まとめ買い`:'' ].filter(Boolean))].join('・');
 }
 function priceBasis(x){return x.date?`最新記録：${x.date}`:'参考価格：日付不明の記録から表示'}
 function brandLabel(x){
@@ -264,7 +301,7 @@ function amountText(value){
   const n=Number(value);
   return Number.isFinite(n)?n.toLocaleString("ja-JP",{maximumFractionDigits:3}):String(value??"");
 }
-function specification(x){
+function rawSpecification(x){
   const memo=String(x.originalMemo||"");
   const note=String(x.note||"");
   let parts=[],main="";
@@ -299,11 +336,12 @@ function specification(x){
   parts.push(main);
   return parts.join("・");
 }
+function specification(x){return displayUnits(rawSpecification(x))}
 function card(x,best){
   const u=base(x),esc=optionText;
   // Only a dedicated thumbnail is used; never fetch a full-size photo for a list.
   const thumbnail=typeof x.thumbnailUrl==="string"&&/^https:\/\//.test(x.thumbnailUrl)?x.thumbnailUrl:"";
-  return `<div class="compactcard ${best?'best':''}"><button type="button" class="compactmain" data-detail-id="${esc(x.id)}" aria-label="${esc(x.p)}・${esc(sourceLabel(x.source))}の詳細"><span class="thumb" data-image-product="${esc(imageProductId(x))}"><span>画像なし</span>${thumbnail?`<img src="${esc(thumbnail)}" alt="${esc(x.p)}" loading="lazy" decoding="async">`:''}</span><span class="compactname">${x.fav?'⭐ ':''}${esc(x.displayName||x.p)}</span><span class="compactprice">${Number(x.price)>0?`${yen(x.price)}<small> 円</small>`:'<small>価格未確認</small>'}</span><span class="compactstore">${esc(sourceLabel(x.source)||'店舗未確認')}</span><span class="compactspec">${esc(specification(x))}</span><span class="compactunit">${u.v!=null?`${u.v.toFixed(2)} ${esc(u.l)}`:'単価未確認'}</span><span class="compacthint">${esc(best?(Number(x.price)>0?"過去最安（記録上）":"価格未確認"):priceBasis(x))}</span><span class="compacthint">価格履歴 ${variantHistory(x).length}件を見る ›</span></button><button type="button" class="compactedit" data-edit-id="${esc(x.id)}" aria-label="${esc(x.p)}・${esc(sourceLabel(x.source))}を編集">✏️ 編集</button></div>`;
+  return `<div class="compactcard ${best?'best':''}"><button type="button" class="compactmain" data-detail-id="${esc(x.id)}" aria-label="${esc(x.p)}・${esc(sourceLabel(x.source))}の詳細"><span class="thumb" title="画像をドロップすると自動保存" data-image-product="${esc(imageProductId(x))}"><span>画像なし</span>${thumbnail?`<img src="${esc(thumbnail)}" alt="${esc(x.p)}" loading="lazy" decoding="async">`:''}</span><span class="compactname">${x.fav?'⭐ ':''}${esc(x.displayName||x.p)}</span><span class="compactprice">${Number(x.price)>0?`${yen(x.price)}<small> 円</small>`:'<small>価格未確認</small>'}</span><span class="compactstore">${esc(sourceLabel(x.source)||'店舗未確認')}</span><span class="compactspec">${esc(specification(x))}</span><span class="compactunit">${u.v!=null?`${u.v.toFixed(2)} ${esc(u.l)}`:'単価未確認'}</span><span class="compacthint">${esc(best?(Number(x.price)>0?"過去最安（記録上）":"価格未確認"):priceBasis(x))}</span><span class="compacthint">価格履歴 ${variantHistory(x).length}件を見る ›</span></button><span class="image-feedback" role="status"></span><button type="button" class="compactedit" data-edit-id="${esc(x.id)}" aria-label="${esc(x.p)}・${esc(sourceLabel(x.source))}を編集">✏️ 編集</button></div>`;
 }
 function detailCard(x,best){
   let h=hist(x),i=h.findIndex(z=>z.id===x.id),prev=i>0&&x.date&&h[i-1].date?h[i-1]:null,
@@ -324,7 +362,7 @@ let editingId=null,editorInitialSpec={};
 const specFields={contentAmount:"editContentAmount",contentUnit:"editContentUnit",purchaseCount:"editPurchaseCount",purchaseUnit:"editPurchaseUnit",metersPerRoll:"editMetersPerRoll",rollCount:"editRollCount"};
 function optionText(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function sourceOptions(selected){
-  $("editSource").innerHTML=S.filter(s=>!s.archived||s.name===selected).map(s=>`<option value="${optionText(s.name)}"${s.name===selected?' selected':''}>${optionText(s.displayName||s.name)}${s.archived?"（一覧から削除済み）":""}</option>`).join("");
+  $("editSource").innerHTML=storeList().filter(s=>!s.archived||s.name===selected).map(s=>`<option value="${optionText(s.name)}"${s.name===selected?' selected':''}>${optionText(s.displayName||s.name)}${s.archived?"（一覧から削除済み）":""}</option>`).join("");
 }
 function newRecordId(){return "user-"+(globalThis.crypto?.randomUUID?.()||`${Date.now()}-${Math.random().toString(36).slice(2)}`)}
 function recalcEditedItem(item){
@@ -347,7 +385,7 @@ function recalcEditedItem(item){
 }
 function openEditor(id){
   const item=D.find(x=>String(x.id)===String(id));if(!item)return;
-  editingId=item.id;sourceOptions(item.source);
+  editingId=item.id;sourceOptions(item.source);refreshUnitSelects();
   $("editVariantSpecification").value=item.variantSpecification||"";
   $("editDisplayName").value=item.displayName||item.p||"";$("editFormalName").value=item.formalName||"";
   $("editPrice").value=Number(item.price)>0?item.price:"";$("editContentAmount").value=item.contentAmount??(item.metersPerRoll?"":item.amount??"");
@@ -358,7 +396,10 @@ function openEditor(id){
   $("editSearchWords").value=item.searchWords||"";$("editNote").value=item.note||"";
   document.querySelector('input[name="priceSaveMode"][value="replace"]').checked=true;
   editorInitialSpec=Object.fromEntries(Object.entries(specFields).map(([key,id])=>[key,$(id).value]));
+  refreshUnitSelects();
   $("editDialog").showModal();
+  $("closeEdit").focus({preventScroll:true});
+  const resetScroll=()=>{$("editDialog").scrollTop=0;$("editDialog").querySelector(".modalbody").scrollTop=0};resetScroll();requestAnimationFrame(resetScroll);
   openImageEditor(item);
 }
 function historyMarkup(item){
@@ -372,7 +413,7 @@ function renderHistory(item){
 }
 function openHistory(id){const item=D.find(x=>String(x.id)===String(id));if(!item)return;renderHistory(item);$("historyDialog").showModal()}
 function bindCardActions(root=document){
-  observeProductImages(root);
+  observeProductImages(root);bindImageDrops(root);
   root.querySelectorAll(".thumb img").forEach(img=>{img.onerror=()=>img.remove()});
   root.querySelectorAll("[data-detail-id]").forEach(b=>b.onclick=()=>{const item=D.find(x=>String(x.id)===b.dataset.detailId);if(!item)return;$("detailContent").innerHTML=detailCard(item,false)+`<h3>価格履歴（全店舗・全記録）</h3><div class="historylist">${historyMarkup(item)}</div>`;bindCardActions($("detailContent"));$("detailDialog").showModal()});
   root.querySelectorAll("[data-edit-id]").forEach(b=>b.onclick=()=>{if($("detailDialog").open)$("detailDialog").close();if($("historyDialog").open)$("historyDialog").close();openEditor(b.dataset.editId)});
@@ -450,7 +491,8 @@ function fillSources(){
   if(currentSource&&!active.some(s=>s.name===currentSource))currentSource='';
   renderSourceResults(currentSource);
 }
-let editingStore=null,storeSaving=false;
+let editingStore=null,storeSaving=false,storeFromEditor=false;
+$("editAddStore").onclick=()=>{storeFromEditor=true;openStoreEditor()};
 function openStoreEditor(key=null){editingStore=key;$("storeName").value=key?sourceLabel(key):'';$("storeDialogTitle").textContent=key?'販売店名を変更':'販売店を追加';$("storeError").textContent='';$("storeDialog").showModal()}
 async function saveStoreChange(key,patch){
   if(!isOwner())return false;
@@ -470,12 +512,12 @@ async function archiveStore(key){
   if(!confirm(`「${sourceLabel(key)}」を販売店一覧から削除しますか？\n価格履歴${count}件は削除せず保持します。新しい記録の店舗選択から外し、「一覧から削除した販売店」から復元できます。`))return;
   await saveStoreChange(key,{archived:true});
 }
-$("newStore").onclick=()=>openStoreEditor();$("closeStore").onclick=()=>{if(!storeSaving)$("storeDialog").close()};
+$("newStore").onclick=()=>{storeFromEditor=false;openStoreEditor()};$("closeStore").onclick=()=>{if(!storeSaving){storeFromEditor=false;$("storeDialog").close()}};
 $("storeForm").onsubmit=async e=>{
   e.preventDefault();const label=$("storeName").value.trim();if(!label)return;
   const normalized=v=>String(v).normalize('NFKC').trim().toLowerCase();
   if(storeList().some(s=>s.name!==editingStore&&[s.name,s.displayName].filter(Boolean).some(n=>normalized(n)===normalized(label)))){$("storeError").textContent='同じ名前の販売店が登録されています。削除済みなら一覧へ戻してください。';return}
-  if(await saveStoreChange(editingStore||label,{displayName:label,archived:false}))$("storeDialog").close();else $("storeError").textContent=$("storeStatus").textContent;
+  if(await saveStoreChange(editingStore||label,{displayName:label,archived:false})){if(storeFromEditor){sourceOptions(editingStore||label);storeFromEditor=false}$("storeDialog").close()}else $("storeError").textContent=$("storeStatus").textContent;
 };
 function favs(){$("favResults").innerHTML=productMasters().filter(m=>m.records.some(x=>x.fav)).map(m=>m.current).map(x=>card(x,false)).join("")||'<div class="guide">まだありません。</div>';bindCardActions($("favResults"))}
 document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>{document.querySelectorAll(".nav").forEach(n=>n.classList.toggle("active",n===b));document.querySelectorAll(".panel").forEach(p=>p.classList.toggle("active",p.id===b.dataset.p));if(b.dataset.p==="sources")fillSources();if(b.dataset.p==="favorites")favs()});
@@ -564,14 +606,14 @@ onAuthStateChanged(auth,async user=>{
   document.body.classList.remove('owner-ready');
   document.querySelectorAll('dialog[open]').forEach(el=>el.close());
   if(user&&user.uid!==OWNER_UID){
-    resetProductImages(null);currentUser=null;cloudReady=false;cloudRef=null;recordsRef=null;
+    resetProductImages(null);resetUnits(null);currentUser=null;cloudReady=false;cloudRef=null;recordsRef=null;
     if(unsubscribeCloud){unsubscribeCloud();unsubscribeCloud=null}
     if(unsubscribeRecords){unsubscribeRecords();unsubscribeRecords=null}
     S=[];D=[];M=[];stateData=[];recordChanges.clear();renderAll();
     await firebaseSignOut(auth);alert('このアプリは所有者本人専用です。見学用ページをご利用ください。');return;
   }
   resetProductImages(user);
-  currentUser=user||null;
+  currentUser=user||null;resetUnits(user);
   if(unsubscribeCloud){unsubscribeCloud();unsubscribeCloud=null}
   if(unsubscribeRecords){unsubscribeRecords();unsubscribeRecords=null}
   cloudRef=null;recordsRef=null;cloudReady=false;
@@ -681,11 +723,12 @@ async function getProductImage(key){
   })();imageFlights.set(flightKey,job);try{return await job}finally{imageFlights.delete(flightKey)}
 }
 async function paintProductImage(el){
+  if(imageOperations.has(el.dataset.imageProduct))return;
   if(el.id==='productImagePreview'&&(imagePending||imageBusy))return;
   const key=el.dataset.imageProduct,epoch=imageEpoch,revision=imageHeads.get(key)?.revision,selection=imageSelection;
   if(!key)return;
   if(!imageUser||!imageHeads.has(key)||imageHeads.get(key).deleted){el.textContent='画像なし';return}
-  try{const value=await getProductImage(key);if(!el.isConnected||epoch!==imageEpoch||revision!==imageHeads.get(key)?.revision||(el.id==='productImagePreview'&&(selection!==imageSelection||imagePending||imageBusy)))return;
+  try{const value=await getProductImage(key);if(imageOperations.has(key)||!el.isConnected||epoch!==imageEpoch||revision!==imageHeads.get(key)?.revision||(el.id==='productImagePreview'&&(selection!==imageSelection||imagePending||imageBusy)))return;
     if(!value){el.textContent='画像なし';return}
     const img=document.createElement('img');img.src=value.dataUrl;img.alt='商品画像';img.loading='lazy';img.decoding='async';img.style.cssText='width:100%;height:100%;object-fit:contain';el.replaceChildren(img);
   }catch(e){if(epoch===imageEpoch){el.textContent='画像読込失敗';el.title=imageError(e)}}
@@ -698,9 +741,8 @@ function resetProductImages(user){
   const epoch=imageEpoch;
   imageUnsubscribe=onSnapshot(query(collection(db,'users',imageUser,'productImageHeads'),limit(IMAGE_MAX_COUNT+1)),{includeMetadataChanges:true},snap=>{
     if(epoch!==imageEpoch)return;
-    imageReady=!snap.metadata.fromCache;imageHeads=new Map(snap.docs.map(d=>[d.id,d.data()]));
-    observeProductImages();
-    if($('editDialog').open&&!imagePending)paintProductImage($('productImagePreview'));
+    imageReady=!snap.metadata.fromCache;
+    for(const change of snap.docChanges()){if(change.doc.metadata.hasPendingWrites)continue;const key=change.doc.id;if(change.type==='removed')imageHeads.delete(key);else imageHeads.set(key,change.doc.data());refreshImageTargets(key)}
   },e=>{imageReady=false;$('productImageStatus').textContent=imageError(e)});
 }
 function openImageEditor(item){
@@ -759,6 +801,7 @@ dropZone.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();drop
 async function saveEditedProduct(edited,pending){
   if(!isOwner()||!recordsRef||!cloudReady||!navigator.onLine)throw Error('オンラインで本人のGoogleログイン・同期完了を確認してください。');
   const uid=currentUser.uid,epoch=imageEpoch,key=imageProductId(edited);
+  if(imageOperations.has(key))throw Error('画像処理が完了してから保存してください。');
   edited={...edited,imageProductId:key};
   let value=null,revision=null;
   if(pending){
@@ -784,20 +827,51 @@ async function saveEditedProduct(edited,pending){
   if(value){imageHeads.set(key,{revision,deleted:value.deleted,bytes:value.deleted?0:value.bytes});imageCache.delete(uid+'/'+key);if(!value.deleted){imageCache.set(uid+'/'+key,value);void imageDisk('put',uid+'/'+key,value)}}
   renderCurrentPanel();setSync('☁️ 同期済み','商品情報・価格記録・画像の保存が完了しました。','synced');
 }
-$('removeProductImage').onclick=()=>{
-  if(imageBusy)return;
-  if(!confirm('同じ容量・個数・仕様の店舗間で共有する画像を削除予定にしますか？下部の「保存して同期」までは削除されません。'))return;
-  imageSelection++;pendingImagePreview({deleted:true},'画像の削除予定（未保存）');
-  $('restoreProductImage').disabled=false;
+const imageOperations=new Map();
+function imageTargets(key){return [...document.querySelectorAll('[data-image-product]')].filter(el=>el.dataset.imageProduct===key)}
+function imageFeedback(key,message,error=false){imageTargets(key).forEach(el=>{if(el.id==='productImagePreview'){$('productImageStatus').textContent=message;return}const status=el.closest('.compactcard')?.querySelector('.image-feedback');if(status){status.textContent=message;status.classList.toggle('error',error)}})}
+function refreshImageTargets(key){imageTargets(key).forEach(el=>{if(el.id==='productImagePreview'||el.getBoundingClientRect().top<innerHeight+120)paintProductImage(el);else imageObserver.observe(el)});if(key===imageEditorKey&&!imageBusy)$('restoreProductImage').disabled=!imageHeads.get(key)?.deleted}
+function showImagePreview(key,dataUrl){imageTargets(key).forEach(el=>{if(el.id==='productImagePreview'&&imagePending)return;const img=document.createElement('img');img.src=dataUrl;img.alt='保存中の商品画像';img.style.cssText='width:100%;height:100%;object-fit:contain';el.replaceChildren(img)})}
+async function commitImageOnly(key,payload){
+  if(!isOwner()||imageUser!==currentUser.uid||!imageReady||!navigator.onLine)throw Error('オンラインで本人のログイン・画像同期完了を確認してください。');
+  if(key.length>1400)throw Error('商品情報が長すぎます。');
+  if(!payload.deleted&&!validImage(payload))throw Error('画像データの形式またはサイズが不正です。');
+  if(!payload.deleted&&!imageHeads.has(key)&&imageHeads.size>=IMAGE_MAX_COUNT)throw Error('画像登録は最大500商品です。');
+  const uid=currentUser.uid,epoch=imageEpoch,revision=crypto.randomUUID(),value={...payload,deleted:!!payload.deleted,revision};
+  const batch=writeBatch(db);
+  batch.set(doc(db,'users',uid,'productImages',key),{...value,productId:key,updatedAt:serverTimestamp()},{merge:value.deleted});
+  batch.set(doc(db,'users',uid,'productImageHeads',key),{revision,deleted:value.deleted,bytes:value.deleted?0:value.bytes,updatedAt:serverTimestamp()});
+  await batch.commit();
+  if(epoch!==imageEpoch||currentUser?.uid!==uid)throw Error('ログイン状態が変わりました。保存結果は再ログイン後に確認してください。');
+  imageHeads.set(key,{revision,deleted:value.deleted,bytes:value.deleted?0:value.bytes});imageCache.delete(uid+'/'+key);if(!value.deleted){imageCache.set(uid+'/'+key,value);void imageDisk('put',uid+'/'+key,value)}
+}
+async function runImageOperation(key,operation){
+  if(imageOperations.has(key)){imageFeedback(key,'この商品の画像を処理中です。');return false}
+  const epoch=imageEpoch;imageOperations.set(key,true);
+  try{await operation();if(epoch!==imageEpoch)return false;imageFeedback(key,'✓ 保存済み');setTimeout(()=>{if(!imageOperations.has(key))imageFeedback(key,'')},3500);return true}
+  catch(e){if(epoch===imageEpoch)imageFeedback(key,'保存に失敗しました：'+imageError(e),true);return false}
+  finally{imageOperations.delete(key);if(epoch===imageEpoch)refreshImageTargets(key)}
+}
+function bindImageDrops(root){root.querySelectorAll('.thumb[data-image-product]').forEach(el=>{
+  el.ondragover=e=>{e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='copy';el.classList.add('dragover')};
+  el.ondragleave=()=>el.classList.remove('dragover');
+  el.ondrop=e=>{e.preventDefault();e.stopPropagation();el.classList.remove('dragover');const key=el.dataset.imageProduct,files=e.dataTransfer.files;
+    if(files.length!==1){imageFeedback(key,'画像を1枚だけ置いてください。',true);return}
+    if($('editDialog').open){imageFeedback(key,'編集中の画面を閉じてから画像を置いてください。',true);return}
+    void runImageOperation(key,async()=>{imageFeedback(key,'保存中…');const url=URL.createObjectURL(files[0]);showImagePreview(key,url);try{const value=await compressProductImage(files[0]);showImagePreview(key,value.dataUrl);await commitImageOnly(key,value)}finally{URL.revokeObjectURL(url)}});
+  };
+})}
+$('removeProductImage').onclick=async()=>{
+  if(imageBusy)return;refreshImageVariant();const key=imageEditorKey;imageControlsBusy(true);imageSelection++;
+  const ok=await runImageOperation(key,async()=>{imageFeedback(key,'削除中…');await commitImageOnly(key,{deleted:true})});
+  if(ok){imagePending=null;$('productImageFile').value='';$('productImageStatus').textContent='✓ 画像を削除しました'}
+  imageControlsBusy(false);refreshImageTargets(key);
 };
 const restoreImageButton=document.createElement('button');restoreImageButton.id='restoreProductImage';restoreImageButton.type='button';restoreImageButton.className='cardaction';restoreImageButton.textContent='削除した画像を復元';restoreImageButton.disabled=true;$('imageEditor').append(restoreImageButton);
 restoreImageButton.onclick=async()=>{
-  if(imageBusy||!imageUser||!imageReady)return;
-  const epoch=imageEpoch,key=imageEditorKey,selection=++imageSelection;imageControlsBusy(true);
-  try{const snap=await getDoc(doc(db,'users',imageUser,'productImages',key));if(epoch!==imageEpoch||selection!==imageSelection)return;
-    const value=snap.exists()?snap.data():null;if(!validImage(value))throw Error('復元できる保存済み画像がありません。');
-    pendingImagePreview({sourceVariantKey:key,dataUrl:value.dataUrl,width:value.width,height:value.height,bytes:value.bytes,mime:value.mime},'画像の復元予定（未保存）');
-  }catch(e){$('productImageStatus').textContent=imageError(e)}finally{imageControlsBusy(false)}
+  if(imageBusy)return;refreshImageVariant();const key=imageEditorKey,uid=imageUser;imageControlsBusy(true);imageSelection++;
+  const ok=await runImageOperation(key,async()=>{imageFeedback(key,'復元中…');if(!isOwner()||!imageReady||!navigator.onLine)throw Error('オンライン同期完了を確認してください。');const snap=await getDoc(doc(db,'users',uid,'productImages',key));const value=snap.exists()?snap.data():null;if(!validImage(value))throw Error('復元できる画像がありません。');await commitImageOnly(key,{dataUrl:value.dataUrl,width:value.width,height:value.height,bytes:value.bytes,mime:value.mime})});
+  if(ok){imagePending=null;$('productImageStatus').textContent='✓ 画像を復元しました'}imageControlsBusy(false);refreshImageTargets(key);
 };
 fillSources();favs();renderProducts();
 </script></body></html>
