@@ -1,0 +1,104 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>底値帳・旧画像復旧確認</title><style>body{font:16px system-ui;max-width:1200px;margin:auto;padding:24px;color:#142e2c}button{padding:12px;margin:8px}table{border-collapse:collapse;width:100%}td,th{padding:8px;border:1px solid #ccd;word-break:break-all}img{width:96px;height:96px;object-fit:contain}pre{white-space:pre-wrap}.ok{color:#076}.warn{color:#943}</style><h1>本人専用・旧画像復旧確認</h1><p>旧画像は保持。商品・価格・販売店・履歴・ルールには書き込みません。容量不明、複数候補、削除済み画像、既存の移行先は自動移行しません。</p><a href="./">底値帳へ戻る</a><button id="audit" disabled>全件を読み取り調査</button><button id="backup" disabled>復旧前バックアップを保存</button><button id="apply" disabled>一意に対応する画像だけ復旧</button><button id="report" disabled>監査結果を保存</button><pre id="status">本人のログインを確認しています…</pre><div id="summary"></div><table><thead><tr><th>旧キー・商品名</th><th>画像</th><th>削除状態</th><th>候補バリエーション</th><th>判定・移行先</th></tr></thead><tbody id="rows"></tbody></table><h2>現行バリエーションと画像の対応</h2><pre id="missing"></pre><script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js';
+import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
+import {getFirestore,doc,collection,getDocFromServer,getDocsFromServer,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
+const firebaseConfig = {
+  apiKey: "AIzaSyDoC6wwvHaf3odd_6HQd1TRmod30UXeu6Y",
+  authDomain: "kazu-sokone.firebaseapp.com",
+  projectId: "kazu-sokone",
+  storageBucket: "kazu-sokone.firebasestorage.app",
+  messagingSenderId: "895643887036",
+  appId: "1:895643887036:web:51169fa456f3bb1cc7f7b9"
+};
+const legacyMetadata={
+  "ガーリックトマト":{minorCategory:"パスタソース",searchWords:"パスタソース、スパゲッティソース、トマトソース",contentAmount:240,contentUnit:"g",purchaseCount:1},
+  "栃木県産コシヒカリ":{minorCategory:"米",searchWords:"米、お米、コシヒカリ",contentAmount:10,contentUnit:"kg",purchaseCount:1},
+  "D2トイレットペーパー":{minorCategory:"トイレットペーパー",searchWords:"トイレットペーパー、トイレ紙、ロール",rollCount:12,metersPerRoll:50,purchaseCount:1}
+};
+function normalizeItem(x={}){
+  const displayName=String(x.displayName||x.p||"").trim();
+  const known=legacyMetadata[displayName]||{};
+  const majorCategory=String(x.majorCategory||x.cat||"その他").trim();
+  return {...x,
+    p:displayName,displayName,
+    formalName:String(x.formalName||"").trim(),
+    cat:majorCategory,majorCategory,
+    minorCategory:String(x.minorCategory||known.minorCategory||"").trim(),
+    manufacturerName:String(x.manufacturerName||"").trim(),
+    brandName:String(x.brandName||"").trim(),
+    brandType:x.brandType||"unknown",
+    searchWords:String(x.searchWords||known.searchWords||"").trim(),
+    contentAmount:x.contentAmount??known.contentAmount??null,
+    contentUnit:String(x.contentUnit||known.contentUnit||"").trim(),
+    purchaseCount:x.purchaseCount??known.purchaseCount??1,
+    rollCount:x.rollCount??known.rollCount??null,
+    metersPerRoll:x.metersPerRoll??known.metersPerRoll??null
+  };
+}
+function variantKey(x){
+  const name=String(x.displayName||x.p||'').normalize('NFKC').trim();
+  const spec=rawSpecification(x).normalize('NFKC').replace(/,/g,'').replace(/\s+/g,'').replace(/(\d+(?:\.\d+)?)kg/g,(_,n)=>Number(n)*1000+'g').replace(/(\d+(?:\.\d+)?)L/g,(_,n)=>Number(n)*1000+'ml');
+  return JSON.stringify([name,spec,Math.max(1,Number(x.purchaseCount)||1),...['formalName','manufacturerName','brandName','variantSpecification'].map(k=>String(x[k]||'').normalize('NFKC').trim())]);
+}
+function amountText(value){
+  const n=Number(value);
+  return Number.isFinite(n)?n.toLocaleString("ja-JP",{maximumFractionDigits:3}):String(value??"");
+}
+function rawSpecification(x){
+  const memo=String(x.originalMemo||"");
+  const note=String(x.note||"");
+  let parts=[],main="";
+  const rollMatch=x.specEdited?null:memo.match(/(\d+(?:\.\d+)?)\s*m\s*[×xX]\s*(\d+)/i);
+  if(rollMatch){
+    main=`${amountText(rollMatch[1])}m×${amountText(rollMatch[2])}ロール`;
+    const tail=memo.slice((rollMatch.index||0)+rollMatch[0].length),packMatch=tail.match(/(\d+)\s*(個|パック)/);
+    if(packMatch&&Number(packMatch[1])>1)main+=`×${amountText(packMatch[1])}${packMatch[2]}`;
+  }else if(Number(x.metersPerRoll)>0&&Number(x.rollCount)>0){
+    main=`${amountText(x.metersPerRoll)}m×${amountText(x.rollCount)}ロール`;
+    if(Number(x.purchaseCount)>1)main+=`×${amountText(x.purchaseCount)}${x.purchaseUnit||"点"}`;
+  }else if(Number(x.contentAmount)>0){
+    const contentUnit=x.contentUnit||x.unit||"";
+    main=`${amountText(x.contentAmount)}${contentUnit}`;
+    if(Number(x.purchaseCount)>1){
+      const countMatch=x.specEdited?null:memo.match(new RegExp(`${amountText(x.purchaseCount)}\\s*(個|本|袋|パック|箱)`));
+      main+=`×${amountText(x.purchaseCount)}${x.purchaseUnit||(countMatch?countMatch[1]:"点")}`;
+    }
+  }else if(Number(x.amount)>0&&x.unit){
+    main=`${amountText(x.amount)}${x.unit}`;
+  }else{
+    main="容量未確認";
+  }
+  if(x.p==="ゴミ袋"){
+    const specificationMemo=(x.specEdited?"":memo)+" "+note;
+    const capacity=specificationMemo.match(/(?:^|\s)(\d+(?:\.\d+)?)\s*L(?:\s|・|$)/i);
+    const thickness=specificationMemo.match(/(?:厚み)?\s*(\d+(?:\.\d+)?)\s*mm/i);
+    if(capacity&&!main.includes(`${capacity[1]}L`))parts.push(`${amountText(capacity[1])}L`);
+    if(thickness)parts.push(`厚み${amountText(thickness[1])}mm`);
+  }
+  if(x.p==="ポリ袋"&&/寸法/.test(note))parts.push(note.replace("（単位要確認）","（単位未確認）"));
+  parts.push(main);
+  return parts.join("・");
+}
+
+const OWNER='GG6hrmShwkYOB8edEetUJORDBJn1', app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app),$=id=>document.getElementById(id);
+let snapshot=null,plan=[],busy=false,backedUp=false,results=[];
+const ref=(c,k)=>doc(db,'users',OWNER,c,k), col=c=>collection(db,'users',OWNER,c);
+const keyFor=x=>'variant-v2-'+encodeURIComponent(variantKey(x));
+const valid=v=>v&&/^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(v.dataUrl||'')&&v.dataUrl.length<=Math.ceil(102400/3)*4+40&&v.width>0&&v.width<=512&&v.height>0&&v.height<=512;
+function owner(){if(auth.currentUser?.uid!==OWNER)throw Error('本人のログインが必要です。');}
+function groupsOf(state,records){const m=new Map((state.data||[]).map(x=>[String(x.id),normalizeItem(x)]));for(const v of Object.values(records)){const id=String(v.id||'');if(!id)continue;if(v.deleted)m.delete(id);else if(v.item)m.set(id,normalizeItem(v.item));}const g=new Map();for(const r of m.values()){const key=keyFor(r);if(!g.has(key))g.set(key,{key,item:r,records:[]});g.get(key).records.push(r);}return [...g.values()];}
+const obj=s=>Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));
+async function readAll(){owner();const [state,records,images,heads]=await Promise.all([getDocFromServer(ref('app','state')),getDocsFromServer(col('priceRecords')),getDocsFromServer(col('productImages')),getDocsFromServer(col('productImageHeads'))]);return {state:state.data()||{},records:obj(records),images:obj(images),heads:obj(heads)};}
+const stable=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
+async function hash(v){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(stable(v))))].map(b=>b.toString(16).padStart(2,'0')).join('');}
+function classify(s){const groups=groupsOf(s.state,s.records);return Object.entries(s.images).filter(([k])=>!k.startsWith('variant-v2-')).map(([key,value])=>{let name='';try{name=key.startsWith('name-')?decodeURIComponent(key.slice(5)):'';}catch{}const candidates=groups.filter(g=>g.item.p===name||g.records.some(r=>r.imageProductId===key));let reason='要確認：対応する商品がない',target=null; if(!valid(value))reason='要確認：画像形式・本体を検証できない';else if(value.deleted||s.heads[key]?.deleted)reason='要確認：削除フラグあり（保持）';else if(candidates.length>1)reason='要確認：複数バリエーション';else if(candidates.length===1){const g=candidates[0],spec=rawSpecification(g.item);if(/未確認/.test(spec)||!(g.item.contentUnit||g.item.unit||g.item.rollCount))reason='要確認：容量・単位・仕様未確認';else if(s.images[g.key]||s.heads[g.key])reason='既存の新キーあり（上書き禁止）';else {reason='移行可能：商品名と既知仕様の候補が一意';target=g.key;}}return {key,name,value,candidates:candidates.map(g=>({key:g.key,spec:rawSpecification(g.item),records:g.records.length})),reason,target};});}
+function cell(row,text){const td=document.createElement('td');td.textContent=text;row.append(td);return td;}
+function render(){const tbody=$('rows');tbody.replaceChildren();for(const p of plan){const tr=document.createElement('tr');tr.dataset.oldKey=p.key;cell(tr,p.name+'\n'+p.key);const td=cell(tr,'');if(valid(p.value)){const im=document.createElement('img');im.src=p.value.dataUrl;im.alt=p.name+'の旧画像';td.append(im);}else td.textContent='画像本体未確認';cell(tr,String(p.value.deleted));cell(tr,p.candidates.map(g=>g.spec+' ／ '+g.records+'履歴').join('\n'));cell(tr,p.reason+(p.target?'\n'+p.target:''));tbody.append(tr);}const groups=groupsOf(snapshot.state,snapshot.records);const missing=groups.filter(g=>!valid(snapshot.images[g.key])&&!plan.some(p=>p.candidates.some(c=>c.key===g.key)&&valid(p.value)));$('summary').textContent=`全画像文書 ${Object.keys(snapshot.images).length}件／旧画像 ${plan.length}件／本体有効 ${plan.filter(p=>valid(p.value)).length}件／削除フラグ ${plan.filter(p=>p.value.deleted||snapshot.heads[p.key]?.deleted).length}件／移行可能 ${plan.filter(p=>p.target).length}件／未対応 ${plan.filter(p=>!p.target).length}件／現行 ${groups.length}バリエーション`;$('missing').textContent='現行キーにも対応旧キーにも画像本体が見つからないバリエーション（過去に削除されたことを意味しません） '+missing.length+'件\n'+missing.map(g=>g.item.p+' '+rawSpecification(g.item)).join('\n');}
+function download(name,value){const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+async function guard(fn){if(busy)return;busy=true;for(const id of ['audit','backup','apply','report'])$(id).disabled=true;try{owner();await fn();}catch(e){$('status').textContent='停止：'+e.message;}finally{busy=false;$('audit').disabled=auth.currentUser?.uid!==OWNER;$('backup').disabled=!snapshot;$('report').disabled=!snapshot;$('apply').disabled=!backedUp||!plan.some(p=>p.target);}}
+$('audit').onclick=()=>guard(async()=>{$('status').textContent='サーバーの全画像・全価格記録を読み取り中…';snapshot=await readAll();plan=classify(snapshot);backedUp=false;render();$('status').textContent='読み取り完了。まだ変更していません。';});
+$('backup').onclick=()=>guard(async()=>{download('sokone-image-recovery-before.json',{createdAt:new Date().toISOString(),...snapshot,plan:plan.map(({value,...p})=>p)});backedUp=true;$('status').textContent='復旧前データをダウンロードしました。旧画像はFirestoreにも残します。';});
+$('apply').onclick=()=>guard(async()=>{owner();if(!backedUp)throw Error('先にバックアップを保存してください。');const beforeHash=await hash({state:snapshot.state,records:snapshot.records});const fresh=await readAll();if(await hash({state:fresh.state,records:fresh.records})!==beforeHash)throw Error('調査後に商品データが変わりました。再調査が必要です。');results=[];for(const p of plan.filter(x=>x.target)){$('status').textContent='復旧中：'+p.name;const expected=stable(p.value);await runTransaction(db,async tx=>{const [old,oldHead,dest,head]=await Promise.all([tx.get(ref('productImages',p.key)),tx.get(ref('productImageHeads',p.key)),tx.get(ref('productImages',p.target)),tx.get(ref('productImageHeads',p.target))]);if(!old.exists()||stable(old.data())!==expected||old.data().deleted||oldHead.data()?.deleted)throw Error(p.name+'：元画像の状態が変わったため停止');if(dest.exists()||head.exists())throw Error(p.name+'：移行先が存在するため停止');const v=old.data(),revision=crypto.randomUUID();tx.set(ref('productImages',p.target),{dataUrl:v.dataUrl,width:v.width,height:v.height,bytes:v.bytes,mime:v.mime,deleted:false,productId:p.target,revision,migratedFrom:p.key,updatedAt:serverTimestamp()});tx.set(ref('productImageHeads',p.target),{deleted:false,revision,bytes:v.bytes,updatedAt:serverTimestamp()});});const [old,dest,head]=await Promise.all([getDocFromServer(ref('productImages',p.key)),getDocFromServer(ref('productImages',p.target)),getDocFromServer(ref('productImageHeads',p.target))]);if(stable(old.data())!==expected||dest.data()?.dataUrl!==p.value.dataUrl||dest.data()?.revision!==head.data()?.revision)throw Error(p.name+'：書き込み後の照合不一致');results.push({name:p.name,old:p.key,target:p.target,verified:true});p.reason='復旧済み：旧画像保持・新画像本体と参照を再取得照合済み';p.target=null;render();}const after=await readAll();if(await hash({state:after.state,records:after.records})!==beforeHash)throw Error('非画像データに同時変更を検出。確認が必要です。');for(const [k,v] of Object.entries(snapshot.images)){if(stable(after.images[k])!==stable(v))throw Error('既存画像の変更を検出：'+k);}$('status').textContent=`復旧完了 ${results.length}件。旧画像全件・商品・価格・販売店・履歴は変更なし（サーバー再取得照合）。`;});
+$('report').onclick=()=>download('sokone-image-recovery-report.json',{at:new Date().toISOString(),summary:$('summary').textContent,status:$('status').textContent,missing:$('missing').textContent,results,plan:plan.map(({value,...p})=>({...p,deleted:value.deleted,bytes:value.bytes,valid:valid(value)}))});
+onAuthStateChanged(auth,u=>{if(u?.uid===OWNER){$('audit').disabled=false;$('status').textContent='本人ログイン確認済み。全件調査を開始できます。';}else{$('status').textContent='底値帳の本番ページで本人ログインした後、このページを開いてください。';for(const id of ['audit','backup','apply','report'])$(id).disabled=true;}});
+</script></html>
