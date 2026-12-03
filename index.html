@@ -52,7 +52,7 @@ body:not(.owner-ready) .panel,body:not(.owner-ready) .bottom{display:none!import
 body.owner-ready #ownerGate{display:none}
 #imageDropZone{display:flex;flex-direction:column;align-items:center;width:100%;padding:10px;border:2px dashed #8baee0;border-radius:12px;background:#f1f6ff;color:#174f98;cursor:pointer;min-height:175px}#imageDropZone.dragover{background:#d9eaff;border-color:#1769e0}#productImagePreview{height:120px;width:100%;display:flex;align-items:center;justify-content:center}#imageDropHelp{font-size:14px;line-height:1.5;margin-top:6px}#editSaveStatus{color:#a12626;font-weight:700;margin-top:12px}#imageDropZone:focus-visible{outline:3px solid #1769e0}
 .thumb.dragover{outline:3px solid #1769e0;background:#d9eaff}.image-feedback{font-size:12px;font-weight:700;line-height:1.4;color:#176035}.image-feedback.error{color:#a12626}.unitrow{display:flex;align-items:center;gap:8px;margin:10px 0}.unitrow span{flex:1}
-</style></head><body><div class="app">
+.quickprice{border:1px solid #1769e0;border-radius:10px;background:#edf4ff;color:#1254b5;font-weight:800;min-height:44px;width:100%;margin-top:6px}.quickfeedback{display:block;font-size:12px;color:#176035;min-height:16px}#quickPriceDialog{max-width:440px;width:calc(100% - 28px)}#quickPriceDialog input,#quickPriceDialog select{width:100%;min-height:44px;font-size:16px;margin:6px 0 12px}#quickPriceDialog .primary{min-height:44px;padding:8px 24px}</style></head><body><div class="app">
 <h1>📱 カズ専用・底値帳</h1><div class="sub">Safari用Webアプリ・登録済み商品を一覧表示</div>
 <div class="syncbar"><div class="syncinfo"><b id="syncTitle">☁️ 同期：未接続</b><div id="syncDetail" class="syncdetail">所有者本人のGoogleアカウントでログインしてください。</div></div><button id="loginBtn" class="syncbtn">Googleでログイン</button><button id="logoutBtn" class="syncbtn secondary" hidden>ログアウト</button></div>
 
@@ -60,7 +60,7 @@ body.owner-ready #ownerGate{display:none}
 <section id="products" class="panel active">
 <div class="search"><input id="q" placeholder="商品名・俗称・ジャンルなどで検索"><button id="go">検索</button></div>
 <label class="categoryfilter">ジャンル<select id="categoryFilter"><option value="">すべて</option></select></label>
-<div class="priceModes" role="group" aria-label="価格表示"><button type="button" id="modeLatest" aria-pressed="true">最新価格</button><button type="button" id="modeLowest" aria-pressed="false">最安値</button></div><p class="compacthint">同じ商品・容量は1カード。日付がある最新記録を表示し、同日の複数価格は最安を表示します。日付不明のみの場合は参考最安価格です。店舗での現在価格を保証するものではありません。</p><div class="listhead"><h2>登録済み商品</h2><div id="productCount" class="count"></div></div>
+<div class="priceModes" role="group" aria-label="価格表示"><button type="button" id="modeLatest" aria-pressed="true">最新価格</button><button type="button" id="modeLowest" aria-pressed="false">最安値</button></div><p class="compacthint">同じ商品・容量は1カード。日付がある最新記録を表示し、同日は新しく追加した価格を優先し、追加順不明の記録は最安を表示します。日付不明のみの場合は参考最安価格です。店舗での現在価格を保証するものではありません。</p><div class="listhead"><h2>登録済み商品</h2><div id="productCount" class="count"></div></div>
 <div id="results"></div>
 </section>
 <section id="sources" class="panel"><h2>販売店から探す</h2><button id="newStore" class="sourcebtn">＋販売店を追加</button><div id="storeStatus" role="status"></div><div id="sourceBtns"></div><details><summary>一覧から削除した販売店</summary><div id="archivedStores"></div></details><h3 id="selectedStoreTitle"></h3><div id="sourceResults"></div></section>
@@ -106,6 +106,14 @@ body.owner-ready #ownerGate{display:none}
 <div class="bottom"><div class="navs"><button class="nav active" data-p="products">🔎<br>商品</button><button class="nav" data-p="sources">🏬<br>販売元</button><button class="nav" data-p="favorites">⭐<br>いつもの</button><button class="nav" data-p="add">＋<br>登録</button></div></div>
 <dialog id="detailDialog"><div class="modalbody"><div class="modalhead"><h2>商品詳細</h2><button id="closeDetail" class="closebtn" type="button">閉じる</button></div><div id="detailContent"></div></div></dialog>
 
+<dialog id="quickPriceDialog"><form id="quickPriceForm" class="modalbody">
+<div class="modalhead"><h2>価格更新</h2><button type="button" id="closeQuickPrice" class="closebtn">閉じる</button></div>
+<p id="quickPriceName"></p><p id="quickPriceCurrent"></p><p>過去の価格を残し、新しい価格履歴として追加します。</p>
+<label for="quickPriceValue">新しい価格（円）</label><input id="quickPriceValue" type="number" min="0.01" step="any" inputmode="decimal" required>
+<label for="quickPriceSource">販売店</label><select id="quickPriceSource" required></select>
+<label for="quickPriceDate">記録日</label><input id="quickPriceDate" type="date" required>
+<button type="submit" id="saveQuickPrice" class="primary">保存</button><div id="quickPriceStatus" role="status"></div>
+</form></dialog>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut as firebaseSignOut } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js";
@@ -268,6 +276,7 @@ function variantKey(x){
 function comparePriceRecords(a,b){
   const dateOrder=String(b.date||'').localeCompare(String(a.date||''));
   if(dateOrder)return dateOrder;
+  const addedOrder=Number(b.priceRecordedAt||0)-Number(a.priceRecordedAt||0);if(a.date&&addedOrder)return addedOrder;
   const pa=Number(a.price)>0?Number(a.price):Infinity,pb=Number(b.price)>0?Number(b.price):Infinity;
   return pa-pb||String(a.id).localeCompare(String(b.id));
 }
@@ -341,7 +350,7 @@ function card(x,best){
   const u=base(x),esc=optionText;
   // Only a dedicated thumbnail is used; never fetch a full-size photo for a list.
   const thumbnail=typeof x.thumbnailUrl==="string"&&/^https:\/\//.test(x.thumbnailUrl)?x.thumbnailUrl:"";
-  return `<div class="compactcard ${best?'best':''}"><button type="button" class="compactmain" data-detail-id="${esc(x.id)}" aria-label="${esc(x.p)}・${esc(sourceLabel(x.source))}の詳細"><span class="thumb" title="画像をドロップすると自動保存" data-image-product="${esc(imageProductId(x))}"><span>画像なし</span>${thumbnail?`<img src="${esc(thumbnail)}" alt="${esc(x.p)}" loading="lazy" decoding="async">`:''}</span><span class="compactname">${x.fav?'⭐ ':''}${esc(x.displayName||x.p)}</span><span class="compactprice">${Number(x.price)>0?`${yen(x.price)}<small> 円</small>`:'<small>価格未確認</small>'}</span><span class="compactstore">${esc(sourceLabel(x.source)||'店舗未確認')}</span><span class="compactspec">${esc(specification(x))}</span><span class="compactunit">${u.v!=null?`${u.v.toFixed(2)} ${esc(u.l)}`:'単価未確認'}</span><span class="compacthint">${esc(best?(Number(x.price)>0?"過去最安（記録上）":"価格未確認"):priceBasis(x))}</span><span class="compacthint">価格履歴 ${variantHistory(x).length}件を見る ›</span></button><span class="image-feedback" role="status"></span><button type="button" class="compactedit" data-edit-id="${esc(x.id)}" aria-label="${esc(x.p)}・${esc(sourceLabel(x.source))}を編集">✏️ 編集</button></div>`;
+  return `<div data-variant-key="${esc(variantKey(x))}" class="compactcard ${best?'best':''}"><button type="button" class="compactmain" data-detail-id="${esc(x.id)}" aria-label="${esc(x.p)}・${esc(sourceLabel(x.source))}の詳細"><span class="thumb" title="画像をドロップすると自動保存" data-image-product="${esc(imageProductId(x))}"><span>画像なし</span>${thumbnail?`<img src="${esc(thumbnail)}" alt="${esc(x.p)}" loading="lazy" decoding="async">`:''}</span><span class="compactname">${x.fav?'⭐ ':''}${esc(x.displayName||x.p)}</span><span class="compactprice">${Number(x.price)>0?`${yen(x.price)}<small> 円</small>`:'<small>価格未確認</small>'}</span><span class="compactstore">${esc(sourceLabel(x.source)||'店舗未確認')}</span><span class="compactspec">${esc(specification(x))}</span><span class="compactunit">${u.v!=null?`${u.v.toFixed(2)} ${esc(u.l)}`:'単価未確認'}</span><span class="compacthint">${esc(best?(Number(x.price)>0?"過去最安（記録上）":"価格未確認"):priceBasis(x))}</span><span class="compacthint">価格履歴 ${variantHistory(x).length}件を見る ›</span></button><span class="image-feedback" role="status"></span><button type="button" class="quickprice" data-price-id="${esc(x.id)}">価格更新</button><span class="quickfeedback" role="status"></span><button type="button" class="compactedit" data-edit-id="${esc(x.id)}" aria-label="${esc(x.p)}・${esc(sourceLabel(x.source))}を編集">✏️ 編集</button></div>`;
 }
 function detailCard(x,best){
   let h=hist(x),i=h.findIndex(z=>z.id===x.id),prev=i>0&&x.date&&h[i-1].date?h[i-1]:null,
@@ -358,6 +367,60 @@ function detailCard(x,best){
   ${x.note?`<div class="note">📝 ${x.note}</div>`:""}
   <div class="cardactions"><button class="cardaction" type="button" data-edit-id="${x.id}">✏️ 編集</button><button class="cardaction history" type="button" data-history-id="${x.id}">🕘 価格履歴</button></div></div>`;
 }
+
+let quickPriceSession=null,quickPriceBusy=false;
+function localPriceDate(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
+function openQuickPrice(id){
+  const item=D.find(x=>String(x.id)===String(id));if(!item||quickPriceBusy)return;
+  quickPriceSession={item:{...item},uid:currentUser?.uid,id:newRecordId()};
+  $('quickPriceName').textContent=`${item.displayName||item.p} ${specification(item)}`;
+  $('quickPriceCurrent').textContent=`表示中の価格：${Number(item.price)>0?yen(item.price)+'円':'価格未確認'}／${sourceLabel(item.source)}`;
+  $('quickPriceValue').value='';$('quickPriceDate').value=localPriceDate();
+  $('quickPriceSource').innerHTML=storeList().filter(s=>!s.archived||s.name===item.source).map(s=>`<option value="${optionText(s.name)}">${optionText(s.displayName||s.name)}</option>`).join('');
+  $('quickPriceSource').value=item.source;$('quickPriceStatus').textContent='';$('quickPriceDialog').showModal();$('quickPriceValue').focus({preventScroll:true});
+}
+function refreshPriceCards(keys,message=''){
+  document.querySelectorAll('.compactcard[data-variant-key]').forEach(el=>{
+    const key=el.dataset.variantKey;if(!keys.has(key))return;
+    let rows=D.filter(x=>variantKey(x)===key);
+    const inStore=!!el.closest('#sourceResults');if(inStore)rows=rows.filter(x=>x.source===currentSource);
+    if(!rows.length){el.remove();return}
+    rows.sort(comparePriceRecords);const lowest=priceMode==='lowest'&&!!el.closest('#results');
+    const item=lowest?rows.filter(x=>Number(x.price)>0).reduce((a,b)=>!a||b.price<a.price?b:a,null)||rows[0]:rows[0];
+    const shell=document.createElement('div');shell.innerHTML=card(item,lowest);const replacement=shell.firstElementChild;
+    el.replaceWith(replacement);bindCardActions(replacement);replacement.querySelector('.quickfeedback').textContent=message;
+    if(message)setTimeout(()=>{if(replacement.isConnected)replacement.querySelector('.quickfeedback').textContent=''},3500);
+  });
+  // Keep the existing price order without rebuilding sibling cards or images.
+  document.querySelectorAll('#results [data-product-key]').forEach(group=>{
+    const cards=[...group.querySelectorAll('.compactcard')];if(!cards.some(c=>keys.has(c.dataset.variantKey)))return;
+    cards.sort((a,b)=>{const record=c=>D.find(x=>String(x.id)===c.querySelector('[data-price-id]').dataset.priceId);return priceOrder(record(a),record(b))}).forEach(c=>c.parentElement.append(c));
+  });
+}
+async function appendQuickPrice(session,price,source,date){
+  if(!isOwner()||currentUser?.uid!==session.uid||!cloudReady||!recordsRef||!navigator.onLine)throw Error('本人のログインとオンライン同期を確認してください。');
+  if(!Number.isFinite(price)||price<=0)throw Error('0より大きい価格を入力してください。');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!source)throw Error('販売店と日付を確認してください。');
+  // Capacity/specification must stay byte-for-byte identical; only recalculate unit price.
+  const unit=base({...session.item,price});
+  const record={...session.item,id:session.id,price,source,date,priceRecordedAt:Date.now(),quickPriceEntry:true,unitPrice:unit.v,unitPriceLabel:unit.v!=null?`${unit.v.toFixed(2)}${unit.l}`:''};
+  await setDoc(doc(recordsRef,recordDocumentId(session.id)),{id:session.id,deleted:false,item:record,updatedAt:serverTimestamp()});
+  if(currentUser?.uid!==session.uid)throw Error('ログイン状態が変わりました。保存結果は再ログイン後に確認してください。');
+  recordChanges.set(String(record.id),{deleted:false,item:record});applyRecordChanges(false);
+  refreshPriceCards(new Set([variantKey(record)]),'✓ 更新しました');return record;
+}
+$('closeQuickPrice').onclick=()=>{if(!quickPriceBusy)$('quickPriceDialog').close()};
+$('quickPriceDialog').addEventListener('cancel',e=>{if(quickPriceBusy)e.preventDefault()});
+$('quickPriceForm').onsubmit=async e=>{
+  e.preventDefault();if(quickPriceBusy||!quickPriceSession)return;
+  quickPriceBusy=true;const controls=[...$('quickPriceForm').querySelectorAll('input,select,button')];
+  const price=Number($('quickPriceValue').value),source=$('quickPriceSource').value,date=$('quickPriceDate').value;
+  controls.forEach(el=>el.disabled=true);$('quickPriceStatus').textContent='保存中…';
+  try{await appendQuickPrice(quickPriceSession,price,source,date);$('quickPriceDialog').close();quickPriceSession=null}
+  catch(e){$('quickPriceStatus').textContent='保存を確認できませんでした：'+(e.message||e)+'。再試行しても同じ履歴IDを使用します。'}
+  finally{quickPriceBusy=false;controls.forEach(el=>el.disabled=false)}
+};
+
 let editingId=null,editorInitialSpec={};
 const specFields={contentAmount:"editContentAmount",contentUnit:"editContentUnit",purchaseCount:"editPurchaseCount",purchaseUnit:"editPurchaseUnit",metersPerRoll:"editMetersPerRoll",rollCount:"editRollCount"};
 function optionText(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
@@ -414,6 +477,7 @@ function renderHistory(item){
 function openHistory(id){const item=D.find(x=>String(x.id)===String(id));if(!item)return;renderHistory(item);$("historyDialog").showModal()}
 function bindCardActions(root=document){
   observeProductImages(root);bindImageDrops(root);
+  root.querySelectorAll("[data-price-id]").forEach(b=>b.onclick=()=>openQuickPrice(b.dataset.priceId));
   root.querySelectorAll(".thumb img").forEach(img=>{img.onerror=()=>img.remove()});
   root.querySelectorAll("[data-detail-id]").forEach(b=>b.onclick=()=>{const item=D.find(x=>String(x.id)===b.dataset.detailId);if(!item)return;$("detailContent").innerHTML=detailCard(item,false)+`<h3>価格履歴（全店舗・全記録）</h3><div class="historylist">${historyMarkup(item)}</div>`;bindCardActions($("detailContent"));$("detailDialog").showModal()});
   root.querySelectorAll("[data-edit-id]").forEach(b=>b.onclick=()=>{if($("detailDialog").open)$("detailDialog").close();if($("historyDialog").open)$("historyDialog").close();openEditor(b.dataset.editId)});
@@ -669,7 +733,13 @@ onAuthStateChanged(auth,async user=>{
       if(session!==authEpoch||!isOwner())return;
       const next=new Map();
       s.docs.forEach(record=>{const value=record.data(),id=String(value.id||"");if(id)next.set(id,value.deleted?{deleted:true}:{deleted:false,item:value.item})});
-      recordChanges=next;applyingCloud=true;const changed=applyRecordChanges(false);if(changed)renderCurrentPanel();applyingCloud=false;
+      const previous=D.slice();recordChanges=next;applyingCloud=true;const changed=applyRecordChanges(false);
+      if(changed){
+        const old=new Map(previous.map(x=>[String(x.id),x])),fresh=new Map(D.map(x=>[String(x.id),x]));
+        const delta=D.filter(x=>!sameData(old.get(String(x.id)),x));
+        const onlyQuick=delta.length&&delta.every(x=>x.quickPriceEntry&&!old.has(String(x.id)))&&previous.every(x=>fresh.has(String(x.id)));
+        if(onlyQuick){if(!s.metadata.hasPendingWrites||!quickPriceBusy)refreshPriceCards(new Set(delta.map(variantKey)))}else renderCurrentPanel();
+      }applyingCloud=false;
       if(!editCommitPending)setSync("☁️ 同期済み","商品・価格記録の差分同期が有効です。","synced");
     },e=>{console.error(e);setSync("⚠️ 同期エラー","価格記録の差分同期に接続できません。","syncerror")});
   }catch(e){
