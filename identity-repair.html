@@ -1,0 +1,146 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>底値帳・固定ID移行</title><style>body{font:16px system-ui;max-width:1000px;margin:20px auto}button{padding:12px;margin:8px}pre{white-space:pre-wrap}</style><h1>本人専用・固定ID移行</h1><p>旧画像は削除せず保持します。名前・規格から固定IDへ移行し、250gパスタソースの履歴を統合します。</p><button id="audit" disabled>読み取りと移行計画</button><button id="backup" disabled>移行前バックアップ</button><button id="apply" disabled>検証済み計画を適用</button><button id="export" disabled>検証結果を書き出す</button><pre id="status">本人ログイン確認中</pre><pre id="plan"></pre><script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js';
+import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
+import {getFirestore,doc,collection,getDocFromServer,getDocsFromServer,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
+const firebaseConfig = {
+  apiKey: "AIzaSyDoC6wwvHaf3odd_6HQd1TRmod30UXeu6Y",
+  authDomain: "kazu-sokone.firebaseapp.com",
+  projectId: "kazu-sokone",
+  storageBucket: "kazu-sokone.firebasestorage.app",
+  messagingSenderId: "895643887036",
+  appId: "1:895643887036:web:51169fa456f3bb1cc7f7b9"
+};
+const legacyMetadata={
+  "ガーリックトマト":{minorCategory:"パスタソース",searchWords:"パスタソース、スパゲッティソース、トマトソース",contentAmount:240,contentUnit:"g",purchaseCount:1},
+  "栃木県産コシヒカリ":{minorCategory:"米",searchWords:"米、お米、コシヒカリ",contentAmount:10,contentUnit:"kg",purchaseCount:1},
+  "D2トイレットペーパー":{minorCategory:"トイレットペーパー",searchWords:"トイレットペーパー、トイレ紙、ロール",rollCount:12,metersPerRoll:50,purchaseCount:1}
+};
+function normalizeItem(x={}){
+  const displayName=String(x.displayName||x.p||"").trim();
+  const known=legacyMetadata[displayName]||{};
+  const majorCategory=String(x.majorCategory||x.cat||"その他").trim();
+  return {...x,
+    p:displayName,displayName,
+    formalName:String(x.formalName||"").trim(),
+    cat:majorCategory,majorCategory,
+    minorCategory:String(x.minorCategory||known.minorCategory||"").trim(),
+    manufacturerName:String(x.manufacturerName||"").trim(),
+    brandName:String(x.brandName||"").trim(),
+    brandType:x.brandType||"unknown",
+    searchWords:String(x.searchWords||known.searchWords||"").trim(),
+    contentAmount:x.contentAmount??known.contentAmount??null,
+    contentUnit:String(x.contentUnit||known.contentUnit||"").trim(),
+    purchaseCount:x.purchaseCount??known.purchaseCount??1,
+    rollCount:x.rollCount??known.rollCount??null,
+    metersPerRoll:x.metersPerRoll??known.metersPerRoll??null
+  };
+}
+function variantKey(x){
+  const name=String(x.displayName||x.p||'').normalize('NFKC').trim();
+  const spec=rawSpecification(x).normalize('NFKC').replace(/,/g,'').replace(/\s+/g,'').replace(/(\d+(?:\.\d+)?)kg/g,(_,n)=>Number(n)*1000+'g').replace(/(\d+(?:\.\d+)?)L/g,(_,n)=>Number(n)*1000+'ml');
+  return JSON.stringify([name,spec,Math.max(1,Number(x.purchaseCount)||1),...['formalName','manufacturerName','brandName','variantSpecification'].map(k=>String(x[k]||'').normalize('NFKC').trim())]);
+}
+function amountText(value){
+  const n=Number(value);
+  return Number.isFinite(n)?n.toLocaleString("ja-JP",{maximumFractionDigits:3}):String(value??"");
+}
+function rawSpecification(x){
+  const memo=String(x.originalMemo||"");
+  const note=String(x.note||"");
+  let parts=[],main="";
+  const rollMatch=x.specEdited?null:memo.match(/(\d+(?:\.\d+)?)\s*m\s*[×xX]\s*(\d+)/i);
+  if(rollMatch){
+    main=`${amountText(rollMatch[1])}m×${amountText(rollMatch[2])}ロール`;
+    const tail=memo.slice((rollMatch.index||0)+rollMatch[0].length),packMatch=tail.match(/(\d+)\s*(個|パック)/);
+    if(packMatch&&Number(packMatch[1])>1)main+=`×${amountText(packMatch[1])}${packMatch[2]}`;
+  }else if(Number(x.metersPerRoll)>0&&Number(x.rollCount)>0){
+    main=`${amountText(x.metersPerRoll)}m×${amountText(x.rollCount)}ロール`;
+    if(Number(x.purchaseCount)>1)main+=`×${amountText(x.purchaseCount)}${x.purchaseUnit||"点"}`;
+  }else if(Number(x.contentAmount)>0){
+    const contentUnit=x.contentUnit||x.unit||"";
+    main=`${amountText(x.contentAmount)}${contentUnit}`;
+    if(Number(x.purchaseCount)>1){
+      const countMatch=x.specEdited?null:memo.match(new RegExp(`${amountText(x.purchaseCount)}\\s*(個|本|袋|パック|箱)`));
+      main+=`×${amountText(x.purchaseCount)}${x.purchaseUnit||(countMatch?countMatch[1]:"点")}`;
+    }
+  }else if(Number(x.amount)>0&&x.unit){
+    main=`${amountText(x.amount)}${x.unit}`;
+  }else{
+    main="容量未確認";
+  }
+  if(x.p==="ゴミ袋"){
+    const specificationMemo=(x.specEdited?"":memo)+" "+note;
+    const capacity=specificationMemo.match(/(?:^|\s)(\d+(?:\.\d+)?)\s*L(?:\s|・|$)/i);
+    const thickness=specificationMemo.match(/(?:厚み)?\s*(\d+(?:\.\d+)?)\s*mm/i);
+    if(capacity&&!main.includes(`${capacity[1]}L`))parts.push(`${amountText(capacity[1])}L`);
+    if(thickness)parts.push(`厚み${amountText(thickness[1])}mm`);
+  }
+  if(x.p==="ポリ袋"&&/寸法/.test(note))parts.push(note.replace("（単位要確認）","（単位未確認）"));
+  parts.push(main);
+  return parts.join("・");
+}
+
+
+const OWNER='GG6hrmShwkYOB8edEetUJORDBJn1',app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app),$=id=>document.getElementById(id);
+const ref=(c,k)=>doc(db,'users',OWNER,c,k),col=c=>collection(db,'users',OWNER,c),rid=id=>encodeURIComponent(String(id)).replace(/%/g,'_');
+const stable=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
+const obj=s=>Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));
+let before,plans=[],results=[],backed=false;
+async function readAll(){if(auth.currentUser?.uid!==OWNER)throw Error('本人ログインが必要');const [state,records,images,heads]=await Promise.all([getDocFromServer(ref('app','state')),getDocsFromServer(col('priceRecords')),getDocsFromServer(col('productImages')),getDocsFromServer(col('productImageHeads'))]);return {state:state.data(),records:obj(records),images:obj(images),heads:obj(heads)}}
+function live(s){const m=new Map(s.state.data.map(x=>[String(x.id),normalizeItem(x)]));for(const v of Object.values(s.records)){if(v.deleted)m.delete(String(v.id));else if(v.item)m.set(String(v.id),normalizeItem(v.item))}return m}
+function makePlan(s){
+ const rows=live(s),base=new Map(s.state.data.map(x=>[String(x.id),normalizeItem(x)]));
+ const a=rows.get('memo-R0182'),b=base.get('memo-R0189');
+ let repair=false;
+ if(a&&!a.variantId&&a.p==='パスタソース（ミートソース）'&&a.contentAmount===250&&a.contentUnit==='g'&&a.purchaseCount===1&&a.source==='ベイシア'&&b?.p==='パスタソース'&&b.contentAmount===250&&b.contentUnit==='g'&&b.purchaseCount===1&&b.source==='ベイシア'){
+   const change=s.records[rid(b.id)];
+   if(change?.deleted){rows.set(b.id,{...b,p:a.p,displayName:a.displayName});repair=true}
+ }
+ const groups=new Map();for(const r of rows.values()){const k=r.variantId||variantKey(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
+ return [...groups].filter(([k,rs])=>!rs.every(r=>r.variantId)).map(([k,rs])=>{
+  const variantId='v-'+crypto.randomUUID(),target='image-'+variantId;
+  let source='variant-v2-'+encodeURIComponent(k);
+  if(repair&&rs.some(r=>r.id==='memo-R0182')){
+    const old='variant-v2-'+encodeURIComponent(variantKey(base.get('memo-R0182')));
+    if(s.images[old]&&s.images[source]&&s.images[old].dataUrl!==s.images[source].dataUrl)throw Error('パスタソースの旧・新画像が異なるため停止');
+    if(s.images[old])source=old;
+  }
+  return {variantId,target,source,records:rs.map(r=>({...r,variantId,productId:r.productId||'p-'+variantId,imageProductId:target})),restored:repair&&rs.some(r=>r.id==='memo-R0189')};
+ });
+}
+function download(name,value){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));a.download=name;a.click()}
+async function guard(fn){for(const id of ['audit','backup','apply','export'])$(id).disabled=true;try{await fn()}catch(e){$('status').textContent='停止：'+e.message}finally{$('audit').disabled=false;$('backup').disabled=!before;$('apply').disabled=!backed||!plans.length;$('export').disabled=!results.length}}
+$('audit').onclick=()=>guard(async()=>{before=await readAll();plans=makePlan(before);backed=false;results=[];$('plan').textContent=plans.map(p=>p.records[0].p+' '+rawSpecification(p.records[0])+'：'+p.records.length+'履歴／画像'+(before.images[p.source]?'保持移行':'未登録')+(p.restored?'／削除フラグの旧履歴1件を復元':'')).join('\n');$('status').textContent=`計画 ${plans.length}バリエーション・${plans.reduce((n,p)=>n+p.records.length,0)}履歴。まだ変更なし。`;});
+$('backup').onclick=()=>guard(async()=>{download('sokone-fixed-id-before.json',{...before,plans});backed=true;$('status').textContent='バックアップ書き出し完了。';});
+$('apply').onclick=()=>guard(async()=>{
+ if(!backed||auth.currentUser?.uid!==OWNER)throw Error('バックアップと本人ログインが必要');
+ for(const p of plans){
+  $('status').textContent=`移行 ${results.length+1}/${plans.length}：${p.records[0].p}`;
+  await runTransaction(db,async tx=>{
+   const refs=p.records.map(r=>ref('priceRecords',rid(r.id)));
+   const snaps=await Promise.all([tx.get(ref('app','state')),...refs.map(r=>tx.get(r)),tx.get(ref('productImages',p.source)),tx.get(ref('productImageHeads',p.source)),tx.get(ref('productImages',p.target)),tx.get(ref('productImageHeads',p.target))]);
+   if(stable(snaps[0].data())!==stable(before.state))throw Error('基礎データの同時変更を検出');
+   p.records.forEach((r,i)=>{if(stable(snaps[i+1].data())!==stable(before.records[rid(r.id)]))throw Error('価格履歴の同時変更：'+r.id)});
+   const [image,head,dest,destHead]=snaps.slice(1+p.records.length);
+   if(stable(image.data())!==stable(before.images[p.source])||stable(head.data())!==stable(before.heads[p.source]))throw Error('画像の同時変更を検出');
+   if(dest.exists()||destHead.exists())throw Error('移行先が既に存在');
+   p.records.forEach((r,i)=>tx.set(refs[i],{id:String(r.id),item:r,deleted:false,identityVersion:3,updatedAt:serverTimestamp()}));
+   if(image.exists()){
+    const v=image.data(),h=head.data(),revision=crypto.randomUUID(),deleted=!!(v.deleted||h?.deleted);
+    tx.set(ref('productImages',p.target),{...v,productId:p.target,deleted,revision,migratedFrom:p.source,updatedAt:serverTimestamp()});
+    tx.set(ref('productImageHeads',p.target),{revision,deleted,bytes:deleted?0:(v.bytes||0),updatedAt:serverTimestamp()});
+   }
+  });
+  results.push({id:p.variantId,name:p.records[0].p,count:p.records.length,image:!!before.images[p.source],restored:p.restored});
+ }
+ const after=await readAll();
+ if(stable(before.state)!==stable(after.state))throw Error('基礎データ照合不一致');
+ for(const [k,v] of Object.entries(before.images))if(stable(v)!==stable(after.images[k]))throw Error('旧画像変更を検出');
+ for(const [k,v] of Object.entries(before.heads))if(stable(v)!==stable(after.heads[k]))throw Error('旧画像参照変更を検出');
+ for(const p of plans){for(const r of p.records)if(stable(after.records[rid(r.id)]?.item)!==stable(r))throw Error('履歴照合不一致：'+r.id);if(before.images[p.source]&&after.images[p.target]?.dataUrl!==before.images[p.source].dataUrl)throw Error('画像照合不一致');}
+ $('status').textContent=`完了：${results.length}バリエーション、${results.reduce((n,r)=>n+r.count,0)}履歴、${results.filter(r=>r.image).length}画像。旧画像全件・基礎データ保持、再取得照合合格。`;
+ plans=[];
+});
+$('export').onclick=()=>download('sokone-fixed-id-result.json',{status:$('status').textContent,results});
+onAuthStateChanged(auth,u=>{$('audit').disabled=u?.uid!==OWNER;$('status').textContent=u?.uid===OWNER?'本人ログイン確認済み':'本番アプリで本人ログインが必要です'});
+</script></html>

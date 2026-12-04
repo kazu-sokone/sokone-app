@@ -101,7 +101,7 @@ body.owner-ready #ownerGate{display:none}
 <div class="editfield full"><label for="editSearchWords">検索ワード</label><input id="editSearchWords"></div>
 <div class="editfield full"><label for="editNote">備考</label><textarea id="editNote"></textarea></div>
 <fieldset class="modebox"><legend>価格記録の保存方法</legend><label><input type="radio" name="priceSaveMode" value="replace" checked> この価格記録を修正する</label><label><input type="radio" name="priceSaveMode" value="add"> 新しい価格履歴として追加する</label></fieldset>
-</div><div id="editSaveStatus" role="alert"></div><div class="editbuttons"><button id="saveEdit" class="saveedit" type="submit">保存して同期</button><button id="deleteEdit" class="deleteedit" type="button">この価格記録を削除</button></div></form></div></dialog>
+</div><div id="editSaveStatus" role="alert"></div><div class="editbuttons"><button id="saveEdit" class="saveedit" type="submit">保存して同期</button><button id="deleteEdit" class="deleteedit" type="button">この価格記録を削除</button><button id="closeEditBottom" class="closebtn" type="button">閉じる</button></div></form></div></dialog>
 <dialog id="unitDialog"><div class="modalbody"><div class="modalhead"><h2>単位管理</h2><button type="button" id="closeUnits" class="closebtn">閉じる</button></div><p>単位名の変更は既存の表示にも反映します。数量や換算倍率は変わりません。使用中の単位は削除できません。</p><form id="unitForm"><label for="newUnitName">追加する単位</label><input id="newUnitName" maxlength="30" required><button class="cardaction" type="submit">追加</button></form><div id="unitStatus" role="status"></div><div id="unitRows"></div></div></dialog><dialog id="historyDialog"><div class="modalbody"><div class="modalhead"><h2 id="historyTitle">価格履歴</h2><button id="closeHistory" class="closebtn" type="button">閉じる</button></div><div id="historyList" class="historylist"></div></div></dialog>
 <div class="bottom"><div class="navs"><button class="nav active" data-p="products">🔎<br>商品</button><button class="nav" data-p="sources">🏬<br>販売元</button><button class="nav" data-p="favorites">⭐<br>いつもの</button><button class="nav" data-p="add">＋<br>登録</button></div></div>
 <dialog id="detailDialog"><div class="modalbody"><div class="modalhead"><h2>商品詳細</h2><button id="closeDetail" class="closebtn" type="button">閉じる</button></div><div id="detailContent"></div></div></dialog>
@@ -268,10 +268,16 @@ function base(x){
 }
 // A derived master keeps every original price record intact. Rebuilt from synced
 // records on each client; no bulk rewrite, deletion or duplicate image payloads.
-function variantKey(x){
+function legacyVariantKey(x){
   const name=String(x.displayName||x.p||'').normalize('NFKC').trim();
   const spec=rawSpecification(x).normalize('NFKC').replace(/,/g,'').replace(/\s+/g,'').replace(/(\d+(?:\.\d+)?)kg/g,(_,n)=>Number(n)*1000+'g').replace(/(\d+(?:\.\d+)?)L/g,(_,n)=>Number(n)*1000+'ml');
   return JSON.stringify([name,spec,Math.max(1,Number(x.purchaseCount)||1),...['formalName','manufacturerName','brandName','variantSpecification'].map(k=>String(x[k]||'').normalize('NFKC').trim())]);
+}
+// Persistent IDs are assigned once. Text matching is only for legacy import/new registration.
+function variantKey(x){return x.variantId||legacyVariantKey(x)}
+function assignNewIdentity(item){
+  const match=D.find(x=>x.variantId&&legacyVariantKey(x)===legacyVariantKey(item));
+  return {...item,variantId:match?.variantId||'v-'+crypto.randomUUID(),productId:match?.productId||item.productId||'p-'+crypto.randomUUID()};
 }
 function comparePriceRecords(a,b){
   const dateOrder=String(b.date||'').localeCompare(String(a.date||''));
@@ -421,7 +427,8 @@ $('quickPriceForm').onsubmit=async e=>{
   finally{quickPriceBusy=false;controls.forEach(el=>el.disabled=false)}
 };
 
-let editingId=null,editorInitialSpec={};
+let editingId=null,editorInitialSpec={},editorInitialForm="";
+function editorFormState(){return JSON.stringify([...$("editForm").querySelectorAll("input:not([type=file]),select,textarea")].map(el=>[el.id||el.name,el.type==="radio"||el.type==="checkbox"?el.checked:el.value]))}
 const specFields={contentAmount:"editContentAmount",contentUnit:"editContentUnit",purchaseCount:"editPurchaseCount",purchaseUnit:"editPurchaseUnit",metersPerRoll:"editMetersPerRoll",rollCount:"editRollCount"};
 function optionText(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function sourceOptions(selected){
@@ -464,6 +471,7 @@ function openEditor(id){
   $("closeEdit").focus({preventScroll:true});
   const resetScroll=()=>{$("editDialog").scrollTop=0;$("editDialog").querySelector(".modalbody").scrollTop=0};resetScroll();requestAnimationFrame(resetScroll);
   openImageEditor(item);
+  editorInitialForm=editorFormState();
 }
 function historyMarkup(item){
   const rows=variantHistory(item),lowest=Math.min(...rows.filter(x=>Number(x.price)>0).map(x=>Number(x.price)));
@@ -600,7 +608,8 @@ $("addPrice").onclick=async()=>{
     brandName:$("bn").value.trim()||previous.brandName||"",
     searchWords:$("kw").value.trim()||previous.searchWords||"",
     note:$("no").value.trim(),fav:false,specEdited:true});
-  const saved=await saveRecordChange(item.id,{item,deleted:false});
+  const identified=assignNewIdentity(item);
+  const saved=await saveRecordChange(item.id,{item:identified,deleted:false});
   if(saved===false)return alert("Firebase同期に失敗したため、登録を取り消しました。");
   alert(saved==="cloud"?"登録して同期しました！":"この端末に登録しました。Googleログイン後に同期されます。");
   ["pn","fn","sc","mf","bn","kw","pr","no"].forEach(id=>$(id).value="");
@@ -608,8 +617,9 @@ $("addPrice").onclick=async()=>{
 $("addSource").onclick=()=>openStoreEditor();
 $("backup").onclick=()=>{let a=document.createElement("a"),b=new Blob([JSON.stringify({sources:S,data:D},null,2)],{type:"application/json"});a.href=URL.createObjectURL(b);a.download="底値帳バックアップ.json";a.click()}
 
-function closeEditor(){if(imageBusy)return;if(imagePending&&!confirm('保存前の画像変更を破棄して閉じますか？'))return;imageSelection++;imagePending=null;$("editDialog").close()}
+function closeEditor(){if(imageBusy)return;if((imagePending||editorFormState()!==editorInitialForm)&&!confirm('変更内容が保存されていません。閉じますか？'))return;imageSelection++;imagePending=null;$("editDialog").close()}
 $("closeEdit").onclick=closeEditor;
+$("closeEditBottom").onclick=closeEditor;
 $("closeHistory").onclick=()=>$("historyDialog").close();
 function readEditedProduct(current){
   const name=$("editDisplayName").value.trim(),source=$("editSource").value;
@@ -753,20 +763,8 @@ let imageUser=null,imageHeads=new Map(),imageReady=false,imageUnsubscribe=null,i
 let imageCache=new Map(),imageFlights=new Map(),imageEditorKey=null,imagePending=null,imageBusy=false,imageSelection=0;
 // Versioned, collision-free variant identity. Legacy name-only IDs are never
 // followed automatically: their payload stays intact for verified recovery.
-function imageProductId(item){return 'variant-v2-'+encodeURIComponent(variantKey(item))}
-function refreshImageVariant(){
-  if(imageBusy)return;
-  const current=D.find(x=>String(x.id)===String(editingId));if(!current)return;
-  const key=imageProductId(normalizeItem(readEditedProduct(current)));
-  if(key===imageEditorKey)return;
-  imageEditorKey=key;imageSelection++;
-  if(imagePending&&(imagePending.deleted||imagePending.sourceVariantKey))imagePending=null;
-  $('productImagePreview').dataset.imageProduct=key;
-  if(!imagePending){$('productImagePreview').textContent='画像なし';paintProductImage($('productImagePreview'))}
-  $('restoreProductImage').disabled=!imageHeads.get(key)?.deleted;
-  $('productImageStatus').textContent='容量・個数・仕様が異なる画像は引き継ぎません。選択した新しい画像は保存時のバリエーションに登録します。';
-}
-['editDisplayName','editFormalName','editVariantSpecification','editContentAmount','editContentUnit','editPurchaseCount','editPurchaseUnit','editMetersPerRoll','editRollCount','editNote'].forEach(id=>$(id).addEventListener('input',refreshImageVariant));
+function imageProductId(item){return item.variantId?'image-'+item.variantId:'variant-v2-'+encodeURIComponent(legacyVariantKey(item))}
+function refreshImageVariant(){/* Normal edits never change variant/image identity. */}
 const imageObserver=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){imageObserver.unobserve(e.target);paintProductImage(e.target)}}),{rootMargin:'120px'});
 function observeProductImages(root=document){root.querySelectorAll('[data-image-product]').forEach(el=>imageObserver.observe(el))}
 function imageError(e){return e?.code==='permission-denied'?'画像のアクセス権限を確認できません。':e?.code==='resource-exhausted'?'Firestoreの無料枠に達しました。画像操作を停止してください。':e?.message||'画像を取得・保存できません。通信状態を確認してください。'}
@@ -868,8 +866,22 @@ dropZone.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();drop
 });
 // A drop outside the target must not navigate away and discard the form.
 ['dragover','drop'].forEach(type=>document.addEventListener(type,e=>{if($('editDialog').open&&Array.from(e.dataTransfer?.types||[]).includes('Files'))e.preventDefault()}));
+const sharedVariantFields=['p','displayName','formalName','reading','manufacturerName','brandName','brandType','cat','majorCategory','minorCategory','searchWords','variantSpecification','contentAmount','contentUnit','purchaseCount','purchaseUnit','metersPerRoll','rollCount','amount','unit','normalizedAmount','comparisonUnit','specEdited'];
+function editedVariantRecords(current,edited,records){
+  if(!current.variantId)throw Error('固定IDへの移行を確認できません。画面を再読み込みしてください。');
+  const fields=sharedVariantFields.filter(k=>JSON.stringify(current[k])!==JSON.stringify(edited[k]));
+  const siblings=records.filter(x=>x.variantId===current.variantId);
+  const result=siblings.map(x=>{const updated={...x};for(const k of fields){if(edited[k]!==undefined)updated[k]=edited[k];else delete updated[k]}return updated});
+  const identity={variantId:current.variantId,productId:current.productId,imageProductId:imageProductId(current)};
+  const selected={...edited,...identity};
+  const i=result.findIndex(x=>String(x.id)===String(selected.id));if(i>=0)result[i]=selected;else result.push(selected);
+  return result.filter(x=>String(x.id)===String(selected.id)||fields.length).map(x=>{const b=base(x);return {...x,...identity,unitPrice:b.v,unitPriceLabel:b.v!=null?`${b.v.toFixed(2)}${b.l}`:''}});
+}
 async function saveEditedProduct(edited,pending){
   if(!isOwner()||!recordsRef||!cloudReady||!navigator.onLine)throw Error('オンラインで本人のGoogleログイン・同期完了を確認してください。');
+  const current=D.find(x=>String(x.id)===String(editingId));
+  const updates=editedVariantRecords(current,edited,D);
+  edited=updates.find(x=>String(x.id)===String(edited.id));
   const uid=currentUser.uid,epoch=imageEpoch,key=imageProductId(edited);
   if(imageOperations.has(key))throw Error('画像処理が完了してから保存してください。');
   edited={...edited,imageProductId:key};
@@ -883,7 +895,7 @@ async function saveEditedProduct(edited,pending){
     revision=crypto.randomUUID();const {sourceVariantKey,...payload}=pending;value={...payload,deleted:!!pending.deleted,revision};
   }
   const batch=writeBatch(db);
-  batch.set(doc(recordsRef,recordDocumentId(edited.id)),{id:String(edited.id),deleted:false,item:edited,updatedAt:serverTimestamp()});
+  for(const item of updates)batch.set(doc(recordsRef,recordDocumentId(item.id)),{id:String(item.id),deleted:false,item,updatedAt:serverTimestamp()});
   if(value){
     // Merge tombstone preserves the compressed payload for a later staged restore.
     batch.set(doc(db,'users',uid,'productImages',key),{...value,productId:key,updatedAt:serverTimestamp()},{merge:!!value.deleted});
@@ -893,7 +905,7 @@ async function saveEditedProduct(edited,pending){
   editCommitPending=true;
   try{await batch.commit()}finally{editCommitPending=false}
   if(epoch!==imageEpoch||currentUser?.uid!==uid)return;
-  recordChanges.set(String(edited.id),{item:edited,deleted:false});applyRecordChanges(false);saveLocal();
+  for(const item of updates)recordChanges.set(String(item.id),{item,deleted:false});applyRecordChanges(false);saveLocal();
   if(value){imageHeads.set(key,{revision,deleted:value.deleted,bytes:value.deleted?0:value.bytes});imageCache.delete(uid+'/'+key);if(!value.deleted){imageCache.set(uid+'/'+key,value);void imageDisk('put',uid+'/'+key,value)}}
   renderCurrentPanel();setSync('☁️ 同期済み','商品情報・価格記録・画像の保存が完了しました。','synced');
 }
